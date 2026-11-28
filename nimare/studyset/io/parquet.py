@@ -264,8 +264,9 @@ def from_parquet(directory, *, load_annotations=True, canonical_order=True):
             len(img_ref),
             dense={
                 "analysis_idx": np.asarray(img_parent, dtype=np.int32),
-                "url": np.full(len(img_ref), None, dtype=object),
-                "filename": np.asarray(img_ref, dtype=object),
+                # The release keeps one reference per image; put a URL back in `url`.
+                "url": np.asarray([r if "://" in r else None for r in img_ref], dtype=object),
+                "filename": np.asarray([None if "://" in r else r for r in img_ref], dtype=object),
                 "value_type": np.asarray(img_type, dtype=object),
                 "space": np.asarray(img_space, dtype=object),
                 "metadata": np.full(len(img_ref), None, dtype=object),

@@ -672,3 +672,34 @@ def test_parquet_images_are_grouped_by_analysis_without_canonical_order(tmp_path
     parents = store.image_attrs.dense["analysis_idx"]
     assert np.all(np.diff(parents) >= 0)
     pd.testing.assert_frame_equal(_image_frame(nimads.Studyset(store)), _image_frame(studyset))
+
+
+def test_parquet_round_trip_keeps_image_urls_as_urls(tmp_path):
+    """A URL reference comes back as the image's ``url``, a path as its ``filename``."""
+    pytest.importorskip("pyarrow")
+    url = "https://neurovault.org/media/images/1/z.nii.gz"
+    source = {
+        "id": "ss",
+        "studies": [
+            {
+                "id": "s1",
+                "analyses": [
+                    {
+                        "id": "a1",
+                        "points": [{"coordinates": [0, 0, 0], "space": "MNI"}],
+                        "images": [
+                            {"url": url, "value_type": "Z", "space": "MNI"},
+                            {"filename": "s1/t.nii.gz", "value_type": "T", "space": "MNI"},
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    nimads.Studyset(source).to_parquet(tmp_path / "release")
+
+    images = nimads.Studyset.from_parquet(tmp_path / "release").analyses[0].images
+
+    by_type = {image.value_type: image for image in images}
+    assert (by_type["z"].url, by_type["z"].filename) == (url, None)
+    assert (by_type["t"].url, by_type["t"].filename) == (None, "s1/t.nii.gz")
