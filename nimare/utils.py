@@ -428,6 +428,10 @@ def get_masker(mask, memory=joblib.Memory(location=None, verbose=0), memory_leve
         mask = nib.load(mask)
 
     if isinstance(mask, nib.nifti1.Nifti1Image):
+        # A 3D mask saved with a singleton fourth dimension, (x, y, z, 1), is valid for
+        # NiftiMasker, but the kernels and reports read the shape and voxel sizes from
+        # ``masker.mask_img``, so drop the trailing singleton dimensions here.
+        mask = nib.funcs.squeeze_image(mask)
         # Coerce to array-image
         mask = nib.Nifti1Image(_mask_img_to_bool(mask), affine=mask.affine, header=mask.header)
 

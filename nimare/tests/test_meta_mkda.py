@@ -1,6 +1,7 @@
 """Test nimare.meta.mkda (KDA-based meta-analytic algorithms)."""
 
 import logging
+import os
 
 import numpy as np
 import pytest
@@ -748,3 +749,30 @@ def test_MKDADensity_subset_weights_reject_an_unknown_study():
     ma_maps = meta._collect_ma_maps()
     with pytest.raises(ValueError, match="was not weighted"):
         meta._compute_weights(ma_maps, study_ids=["not-a-study"] * ma_maps.shape[0])
+
+
+@pytest.mark.parametrize("estimator", [MKDADensity, KDA, MKDAChi2])
+def test_mkda_family_accepts_a_singleton_4d_mask(testdata_cbma_full, estimator):
+    """A (x, y, z, 1) mask, like the bundled test_pain_dataset mask, matches its 3D form.
+
+    The (M)KDA kernels took four voxel sizes from such a mask and raised a shape error.
+    """
+    import nibabel as nib
+
+    from nimare.tests.utils import get_test_data_path
+
+    mask4d = nib.load(os.path.join(get_test_data_path(), "test_pain_dataset", "mask.nii.gz"))
+    assert mask4d.shape[3:] == (1,)
+    mask3d = nib.funcs.squeeze_image(mask4d)
+
+    def fit(mask):
+        meta = estimator(mask=mask, null_method="approximate")
+        if estimator is MKDAChi2:
+            ids = list(testdata_cbma_full.ids)
+            result = meta.fit(
+                testdata_cbma_full.slice(ids[:10]), testdata_cbma_full.slice(ids[10:])
+            )
+            return result.get_map("z_desc-uniformity", return_type="array")
+        return meta.fit(testdata_cbma_full).get_map("z", return_type="array")
+
+    np.testing.assert_allclose(fit(mask4d), fit(mask3d))
