@@ -457,9 +457,9 @@ class ContrastWorkflow(NiMAREBase):
         LGR.info(f"Saving contrast workflow outputs to {self.output_dir}...")
         result.save_maps(output_dir=self.output_dir)
         result.save_tables(output_dir=self.output_dir)
-        with open(op.join(self.output_dir, "boilerplate.txt"), "w") as fo:
+        with open(op.join(self.output_dir, "boilerplate.txt"), "w", encoding="utf-8") as fo:
             fo.write(result.description_)
-        with open(op.join(self.output_dir, "references.bib"), "w") as fo:
+        with open(op.join(self.output_dir, "references.bib"), "w", encoding="utf-8") as fo:
             fo.write(result.bibtex_)
 
     def fit(

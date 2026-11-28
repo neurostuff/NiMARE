@@ -273,7 +273,7 @@ def test_description_cites_the_distribution(studyset, distribution, citation):
     ).fit(dataset=studyset)
 
     assert citation in result.description_
-    with open(os.path.join(get_resource_path(), "references.bib")) as handle:
+    with open(os.path.join(get_resource_path(), "references.bib"), encoding="utf-8") as handle:
         assert f"{{{citation}," in handle.read()
 
 

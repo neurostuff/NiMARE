@@ -34,7 +34,7 @@ def _prepare_text_documents(text_df, text_column):
 def _load_stop_words():
     """Load the default Neurosynth stop-word list."""
     stoplist = op.join(get_resource_path(), "neurosynth_stoplist.txt")
-    with open(stoplist, "r") as fo:
+    with open(stoplist, "r", encoding="utf-8") as fo:
         return fo.read().splitlines()
 
 

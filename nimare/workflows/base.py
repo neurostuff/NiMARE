@@ -318,11 +318,11 @@ class Workflow(NiMAREBase):
             corr_result.save_tables(output_dir=self.output_dir)
 
             boilerplate = corr_result.description_
-            with open(op.join(self.output_dir, "boilerplate.txt"), "w") as fo:
+            with open(op.join(self.output_dir, "boilerplate.txt"), "w", encoding="utf-8") as fo:
                 fo.write(boilerplate)
 
             bibtex = corr_result.bibtex_
-            with open(op.join(self.output_dir, "references.bib"), "w") as fo:
+            with open(op.join(self.output_dir, "references.bib"), "w", encoding="utf-8") as fo:
                 fo.write(bibtex)
 
         LGR.info("Workflow completed.")
