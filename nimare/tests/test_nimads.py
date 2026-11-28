@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from nimare import nimads
@@ -603,3 +604,71 @@ def test_image_references_resolve_against_the_view(tmp_path):
     direct = convert_nimads_to_dataset(rooted).images["z"].tolist()
     assert direct == rooted.to_dataset().images["z"].tolist()
     assert [Path(p) for p in direct] == [Path(image.filename)]
+
+
+def _image_frame(studyset):
+    return studyset.images.sort_values("id").reset_index(drop=True)
+
+
+def test_parquet_round_trip_keeps_images(tmp_path):
+    """Images written by ``to_parquet`` are read back, with their space.
+
+    The writer stores the images frame (``<type>`` and ``<type>__relative``),
+    while the reader only looked for a neurostore release's ``<type>__source``
+    columns, so every image was dropped on load.
+    """
+    pytest.importorskip("pyarrow")
+    studyset = nimads.Studyset(os.path.join(get_test_data_path(), "nidm_pain_studyset.json"))
+    studyset.to_parquet(tmp_path / "release")
+
+    reloaded = nimads.Studyset.from_parquet(tmp_path / "release")
+
+    pd.testing.assert_frame_equal(_image_frame(reloaded), _image_frame(studyset))
+    assert set(reloaded.images["space"]) == {"MNI"}
+
+    # The stored references stay relative, so a basepath resolves them on load.
+    rooted = nimads.Studyset.from_parquet(tmp_path / "release", basepath=str(tmp_path))
+    first = studyset.images["beta__relative"].iloc[0]
+    assert rooted.images["beta"].iloc[0] == os.path.join(str(tmp_path), first)
+
+
+def test_parquet_reads_neurostore_source_columns(tmp_path):
+    """A neurostore release's ``<type>__source`` image columns still load."""
+    pq = pytest.importorskip("pyarrow.parquet")
+    pa = pytest.importorskip("pyarrow")
+    studyset = nimads.Studyset(os.path.join(get_test_data_path(), "nidm_pain_studyset.json"))
+    studyset.to_parquet(tmp_path / "release")
+    images = studyset.images[["id", "study_id", "contrast_id", "space"]].copy()
+    images["t__source"] = studyset.images["t__relative"]
+    pq.write_table(
+        pa.Table.from_pandas(images, preserve_index=False),
+        str(tmp_path / "release" / "images.parquet"),
+    )
+
+    reloaded = nimads.Studyset.from_parquet(tmp_path / "release")
+
+    assert sorted(c for c in reloaded.images if not c.endswith("__relative")) == [
+        "contrast_id",
+        "id",
+        "space",
+        "study_id",
+        "t",
+    ]
+    assert reloaded.images.set_index("id")["t"].to_dict() == (
+        studyset.images.set_index("id")["t__relative"].to_dict()
+    )
+
+
+def test_parquet_images_are_grouped_by_analysis_without_canonical_order(tmp_path):
+    """Image rows are gathered per type but must be stored grouped by analysis."""
+    pytest.importorskip("pyarrow")
+    from nimare.studyset.io.parquet import from_parquet
+
+    studyset = nimads.Studyset(os.path.join(get_test_data_path(), "nidm_pain_studyset.json"))
+    studyset.to_parquet(tmp_path / "release")
+
+    store = from_parquet(str(tmp_path / "release"), canonical_order=False)
+
+    parents = store.image_attrs.dense["analysis_idx"]
+    assert np.all(np.diff(parents) >= 0)
+    pd.testing.assert_frame_equal(_image_frame(nimads.Studyset(store)), _image_frame(studyset))
