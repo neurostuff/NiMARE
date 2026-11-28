@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from nimare import nimads
@@ -270,6 +271,53 @@ def test_studyset_merge(example_nimads_studyset):
     # Test invalid merge
     with pytest.raises(ValueError):
         studyset1.merge("not a studyset")
+
+
+def test_studyset_merge_keeps_notes_of_a_shared_annotation():
+    """Both sides' notes survive when the studysets carry the same annotation.
+
+    Annotations were merged by id only, so when both sides had the annotation the
+    right side's notes were dropped and its analyses lost every label.
+    """
+    studyset = nimads.Studyset(
+        os.path.join(get_test_data_path(), "neurosynth_laird_studyset.json")
+    )
+    ids = list(studyset.ids)
+
+    merged = studyset.slice(ids[:8]).merge(studyset.slice(ids[8:]))
+
+    def labels(s):
+        return s.annotations_df.set_index("id").sort_index()
+
+    pd.testing.assert_frame_equal(labels(merged), labels(studyset))
+    label = "Neurosynth_TFIDF__memory"
+    assert sorted(merged.get_analyses_by_label(label)) == sorted(
+        studyset.get_analyses_by_label(label)
+    )
+
+
+def test_studyset_merge_prefers_left_notes_of_a_shared_annotation(
+    example_nimads_studyset, example_nimads_annotation
+):
+    """On a shared annotation, the left side's note wins and new keys are added."""
+    first = example_nimads_annotation["notes"][0]
+    right_annotation = json.loads(json.dumps(example_nimads_annotation))
+    right_annotation["note_keys"]["reviewed"] = "boolean"
+    for note in right_annotation["notes"]:
+        note["note"] = {"include": False, "reviewed": True}
+    left_annotation = json.loads(json.dumps(example_nimads_annotation))
+    left_annotation["notes"] = [first]
+    left = nimads.Studyset(example_nimads_studyset, annotations=left_annotation)
+    right = nimads.Studyset(example_nimads_studyset, annotations=right_annotation)
+
+    merged = left.merge(right)
+
+    notes = merged.annotations_df.set_index("id")
+    left_id = next(i for i in merged.ids if i.endswith(first["analysis"]))
+    assert bool(notes.loc[left_id, "include"]) is bool(first["note"]["include"])
+    others = notes.drop(index=left_id)
+    assert not others["include"].astype(bool).any()
+    assert others["reviewed"].astype(bool).all()
 
 
 def test_studyset_merge_preserves_execution_target():

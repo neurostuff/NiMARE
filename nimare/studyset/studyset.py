@@ -664,9 +664,8 @@ class Studyset:
             left["metadata"] = _merge_dicts([study.get("metadata"), left.get("metadata")])
             have = {str(a["id"]) for a in left["analyses"]}
             left["analyses"].extend(a for a in study["analyses"] if str(a["id"]) not in have)
-        existing = {a["id"] for a in (left_doc.get("annotations") or [])}
-        left_doc.setdefault("annotations", []).extend(
-            a for a in (right_doc.get("annotations") or []) if a["id"] not in existing
+        _merge_annotations(
+            left_doc.setdefault("annotations", []), right_doc.get("annotations") or []
         )
         return Studyset(
             left_doc,
@@ -946,6 +945,33 @@ def _infer_basepath(dataset):
 def _materialize(studyset):
     """Return a store containing only the selected analyses."""
     return from_nimads(studyset.to_dict())
+
+
+def _merge_annotations(left, right):
+    """Merge NIMADS annotation payloads into ``left`` in place, preferring ``left``.
+
+    A payload only on the right is added whole. When both sides carry the same
+    annotation, the right side's notes are added for the analyses the left side has
+    no note for, and its note keys for the labels the left side does not declare.
+    """
+    by_id = {payload["id"]: payload for payload in left}
+    for payload in right:
+        ours = by_id.get(payload["id"])
+        if ours is None:
+            left.append(payload)
+            by_id[payload["id"]] = payload
+            continue
+        notes = ours.setdefault("notes", [])
+        noted = {(str(n.get("study")), str(n.get("analysis"))) for n in notes}
+        notes.extend(
+            note
+            for note in payload.get("notes") or []
+            if (str(note.get("study")), str(note.get("analysis"))) not in noted
+        )
+        note_keys = ours.get("note_keys") or {}
+        for key, value in (payload.get("note_keys") or {}).items():
+            note_keys.setdefault(key, value)
+        ours["note_keys"] = note_keys
 
 
 def _merge_dicts(dicts):
