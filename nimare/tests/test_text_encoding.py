@@ -117,8 +117,13 @@ def test_ibma_workflow_writes_utf8_references(windows_locale, testdata_ibma, tmp
     # back into valid UTF-8, which would hide the bug. The read has its own test above.
     windows_locale("nimare.workflows.base")
 
-    IBMAWorkflow(estimator=Stouffers, corrector="fdr", output_dir=str(tmp_path)).fit(testdata_ibma)
+    result = IBMAWorkflow(estimator=Stouffers, corrector="fdr", output_dir=str(tmp_path)).fit(
+        testdata_ibma
+    )
 
     references = (tmp_path / "references.bib").read_text(encoding="utf-8")
     assert SALO_COAUTHOR in references
-    (tmp_path / "boilerplate.txt").read_text(encoding="utf-8")
+    assert references == result.bibtex_
+    boilerplate = (tmp_path / "boilerplate.txt").read_text(encoding="utf-8")
+    assert boilerplate
+    assert boilerplate == result.description_
