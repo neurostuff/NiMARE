@@ -48,14 +48,14 @@ def _image_reference_columns(names):
     column covers URLs and absolute paths, which have no relative form.
     """
     names = set(names)
+    suffixes = ("__source", "__relative")
     types = {
-        name[: -len(suffix)]
-        for name in names
-        for suffix in ("__source", "__relative")
-        if name.endswith(suffix)
+        name[: -len(suffix)] for name in names for suffix in suffixes if name.endswith(suffix)
     }
     types |= {
-        name for name in names if name not in ID_COLS and name != "space" and "__" not in name
+        name
+        for name in names
+        if name not in ID_COLS and name != "space" and not name.endswith(suffixes)
     }
     return {
         imtype: [
