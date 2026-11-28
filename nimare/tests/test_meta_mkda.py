@@ -1,10 +1,11 @@
 """Test nimare.meta.mkda (KDA-based meta-analytic algorithms)."""
 
 import logging
-import os
 
+import nibabel as nib
 import numpy as np
 import pytest
+from nilearn.maskers import NiftiMasker
 from scipy import sparse as sp_sparse
 from scipy import special
 
@@ -751,22 +752,20 @@ def test_MKDADensity_subset_weights_reject_an_unknown_study():
         meta._compute_weights(ma_maps, study_ids=["not-a-study"] * ma_maps.shape[0])
 
 
+@pytest.mark.parametrize("as_masker", [False, True])
 @pytest.mark.parametrize("estimator", [MKDADensity, KDA, MKDAChi2])
-def test_mkda_family_accepts_a_singleton_4d_mask(testdata_cbma_full, estimator):
-    """A (x, y, z, 1) mask, like the bundled test_pain_dataset mask, matches its 3D form.
+def test_mkda_family_accepts_a_singleton_4d_mask(testdata_cbma_full, estimator, as_masker):
+    """A (x, y, z, 1) mask gives the same result as the (x, y, z) mask.
 
     The (M)KDA kernels took four voxel sizes from such a mask and raised a shape error.
     """
-    import nibabel as nib
+    affine = np.diag([4.0, 4.0, 4.0, 1.0])
+    affine[:3, 3] = [-90, -126, -72]
+    data = np.ones((46, 55, 46), dtype=np.int8)
 
-    from nimare.tests.utils import get_test_data_path
-
-    mask4d = nib.load(os.path.join(get_test_data_path(), "test_pain_dataset", "mask.nii.gz"))
-    assert mask4d.shape[3:] == (1,)
-    mask3d = nib.funcs.squeeze_image(mask4d)
-
-    def fit(mask):
-        meta = estimator(mask=mask, null_method="approximate")
+    def fit(mask_data):
+        mask = nib.Nifti1Image(mask_data, affine)
+        meta = estimator(mask=NiftiMasker(mask) if as_masker else mask, null_method="approximate")
         if estimator is MKDAChi2:
             ids = list(testdata_cbma_full.ids)
             result = meta.fit(
@@ -775,4 +774,6 @@ def test_mkda_family_accepts_a_singleton_4d_mask(testdata_cbma_full, estimator):
             return result.get_map("z_desc-uniformity", return_type="array")
         return meta.fit(testdata_cbma_full).get_map("z", return_type="array")
 
-    np.testing.assert_allclose(fit(mask4d), fit(mask3d))
+    expected = fit(data)
+    assert np.ptp(expected) > 1  # the foci are in the mask, so the comparison means something
+    np.testing.assert_allclose(fit(data[..., np.newaxis]), expected)

@@ -1,5 +1,6 @@
 """Utility functions for NiMARE."""
 
+import copy
 import datetime
 import gzip
 import hashlib
@@ -406,6 +407,26 @@ def get_template(space="mni152_2mm", mask=None):
     return img
 
 
+def _normalize_masker_mask_img(masker):
+    """Return a masker whose ``mask_img`` is a loaded image without singleton extra dimensions.
+
+    NiftiMasker keeps ``mask_img`` as it was passed, which can be a path or an (x, y, z, 1)
+    image, and only loads and squeezes it in ``mask_img_``. The caller's masker is not
+    modified: a copy is returned when ``mask_img`` has to change.
+    """
+    mask_img = masker.mask_img
+    if isinstance(mask_img, (str, os.PathLike)):
+        mask_img = nib.load(mask_img)
+    if len(getattr(mask_img, "shape", ())) > 3:
+        mask_img = nib.funcs.squeeze_image(mask_img)
+    if mask_img is masker.mask_img:
+        return masker
+
+    masker = copy.copy(masker)
+    masker.mask_img = mask_img
+    return masker
+
+
 def get_masker(mask, memory=joblib.Memory(location=None, verbose=0), memory_level=1):
     """Get an initialized, fitted nilearn Masker instance from passed argument.
 
@@ -452,6 +473,9 @@ def get_masker(mask, memory=joblib.Memory(location=None, verbose=0), memory_leve
         raise ValueError(
             "mask argument must be a string, a nibabel image, or a Nilearn Masker instance."
         )
+
+    if isinstance(mask, NiftiMasker):
+        mask = _normalize_masker_mask_img(mask)
 
     if hasattr(mask, "dtype") and mask.dtype is None:
         mask.dtype = DEFAULT_FLOAT_DTYPE
