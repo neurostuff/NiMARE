@@ -952,7 +952,11 @@ def _merge_annotations(left, right):
 
     A payload only on the right is added whole. When both sides carry the same
     annotation, the right side's notes are added for the analyses the left side has
-    no note for, and its note keys for the labels the left side does not declare.
+    no note for, and its note keys for the labels the left side does not declare or
+    declares without a type.
+
+    The payloads come from :func:`to_nimads_dict`, whose ``note_keys`` can be the
+    store's own mapping, so it is copied rather than updated.
     """
     by_id = {payload["id"]: payload for payload in left}
     for payload in right:
@@ -961,16 +965,18 @@ def _merge_annotations(left, right):
             left.append(payload)
             by_id[payload["id"]] = payload
             continue
-        notes = ours.setdefault("notes", [])
+        notes = list(ours.get("notes") or [])
         noted = {(str(n.get("study")), str(n.get("analysis"))) for n in notes}
-        notes.extend(
-            note
-            for note in payload.get("notes") or []
-            if (str(note.get("study")), str(note.get("analysis"))) not in noted
-        )
-        note_keys = ours.get("note_keys") or {}
-        for key, value in (payload.get("note_keys") or {}).items():
-            note_keys.setdefault(key, value)
+        for note in payload.get("notes") or []:
+            key = (str(note.get("study")), str(note.get("analysis")))
+            if key not in noted:
+                notes.append(note)
+                noted.add(key)
+        ours["notes"] = notes
+        note_keys = dict(ours.get("note_keys") or {})
+        for label, kind in (payload.get("note_keys") or {}).items():
+            if note_keys.get(label) is None:
+                note_keys[label] = kind
         ours["note_keys"] = note_keys
 
 

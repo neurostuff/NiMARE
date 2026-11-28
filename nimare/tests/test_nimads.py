@@ -320,6 +320,29 @@ def test_studyset_merge_prefers_left_notes_of_a_shared_annotation(
     assert others["reviewed"].astype(bool).all()
 
 
+def test_studyset_merge_of_a_shared_annotation_leaves_the_inputs_alone(
+    example_nimads_studyset, example_nimads_annotation
+):
+    """Merging copies the left note keys rather than updating the left store's own."""
+    left_annotation = json.loads(json.dumps(example_nimads_annotation))
+    left_annotation["note_keys"]["reviewed"] = None
+    right_annotation = json.loads(json.dumps(example_nimads_annotation))
+    right_annotation["note_keys"].update({"reviewed": "boolean", "score": "number"})
+    left = nimads.Studyset(example_nimads_studyset, annotations=left_annotation)
+    right = nimads.Studyset(example_nimads_studyset, annotations=right_annotation)
+
+    def note_keys(studyset):
+        return studyset.to_dict()["annotations"][0]["note_keys"]
+
+    before = note_keys(left)
+
+    merged = left.merge(right)
+
+    assert note_keys(left) == before
+    # A label the left side declares without a type takes the right-hand type.
+    assert note_keys(merged) == {"include": "boolean", "reviewed": "boolean", "score": "number"}
+
+
 def test_studyset_merge_preserves_execution_target():
     """Merging Studysets should preserve the left-hand execution context."""
     source = {
