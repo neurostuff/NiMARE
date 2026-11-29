@@ -113,7 +113,19 @@ def with_points(store, analysis_positions, xyz, *, space=None, kind=None, values
             rows = inverse[offset + np.arange(len(new_xyz))]
             keep = [i for i, v in enumerate(column) if v is not None]
             if keep:
-                point_values.add_sparse(name, rows[keep], [column[i] for i in keep])
+                new_rows = rows[keep]
+                new_vals = [column[i] for i in keep]
+                if name in point_values.sparse:
+                    old_rows, old_vals = point_values.sparse[name]
+                    merged_rows = np.concatenate([old_rows, new_rows])
+                    merged_vals = old_vals + new_vals
+                    perm = np.argsort(merged_rows, kind="stable")
+                    point_values.add_sparse(
+                        name, merged_rows[perm], [merged_vals[i] for i in perm]
+                    )
+                else:
+                    perm = np.argsort(new_rows, kind="stable")
+                    point_values.add_sparse(name, new_rows[perm], [new_vals[i] for i in perm])
 
     parents = parents[order]
     return replace_store(

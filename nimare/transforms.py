@@ -13,6 +13,7 @@ from scipy import special, stats
 
 from nimare.base import NiMAREBase
 from nimare.studyset import normalize_collection
+from nimare.studyset.layout import point_parents
 from nimare.utils import (
     DEFAULT_FLOAT_DTYPE,
     _clip_p_values,
@@ -639,7 +640,7 @@ class ImagesToCoordinates(NiMAREBase):
             }
 
         # only the generated coordinates ('demolish')
-        coordinates_df = _dict_to_coordinates(coordinates_dict, space)
+        generated_df = _dict_to_coordinates(coordinates_dict, space)
         meta_df = _dict_to_df(
             pd.DataFrame(dataset.ids),
             coordinates_dict,
@@ -653,44 +654,48 @@ class ImagesToCoordinates(NiMAREBase):
             metadata["coordinate_source"] = ["original"] * metadata.shape[0]
 
         if self.merge_strategy != "demolish":
-            original_idxs = ~dataset.coordinates["id"].isin(coordinates_df["id"])
-            old_coordinates_df = dataset.coordinates[original_idxs]
-            coordinates_df = pd.concat([coordinates_df, old_coordinates_df], ignore_index=True)
+            existing_coordinates = dataset.coordinates
+            original_idxs = ~existing_coordinates["id"].isin(generated_df["id"])
+            old_coordinates_df = existing_coordinates[original_idxs]
+            coordinates_df = pd.concat([generated_df, old_coordinates_df], ignore_index=True)
 
             # specify original coordinates
             original_ids = set(old_coordinates_df["id"])
             metadata.loc[metadata["id"].isin(original_ids), "coordinate_source"] = "original"
+        else:
+            coordinates_df = generated_df
 
         if "z_stat" in coordinates_df.columns:
             # ensure z_stat is treated as float
-            coordinates_df["z_stat"] = coordinates_df["z_stat"].astype(float)
+            z_stats = coordinates_df["z_stat"].astype(float).values
 
             # Raise warning if coordinates dataset contains both positive and negative z_stats
-            if ((coordinates_df["z_stat"].values >= 0).any()) and (
-                (coordinates_df["z_stat"].values < 0).any()
-            ):
+            if ((z_stats >= 0).any()) and ((z_stats < 0).any()):
                 warnings.warn(
                     "Coordinates dataset contains both positive and negative z_stats. "
                     "The algorithms currently implemented in NiMARE are designed for "
                     "one-sided tests. This might lead to unexpected results."
                 )
 
-        # Append the generated foci to the analyses they belong to, and record
-        # where they came from as a metadata column.
+        if "z_stat" in generated_df.columns:
+            generated_df["z_stat"] = generated_df["z_stat"].astype(float)
+
+        # Append only the newly generated foci to the analyses they belong to,
+        # after dropping any existing foci that the merge strategy discards.
         row_of = dataset.row_of_id()
         extra_cols = [
             c
-            for c in coordinates_df.columns
+            for c in generated_df.columns
             if c not in ("id", "study_id", "contrast_id", "x", "y", "z", "space")
         ]
         positions, xyz = [], []
         point_values = {name: [] for name in extra_cols}
         for i, (analysis_id, x, y, z) in enumerate(
             zip(
-                coordinates_df["id"],
-                coordinates_df["x"],
-                coordinates_df["y"],
-                coordinates_df["z"],
+                generated_df["id"],
+                generated_df["x"],
+                generated_df["y"],
+                generated_df["z"],
             )
         ):
             row = row_of.get(str(analysis_id))
@@ -699,13 +704,17 @@ class ImagesToCoordinates(NiMAREBase):
             positions.append(row)
             xyz.append([x, y, z])
             for name in extra_cols:
-                value = coordinates_df[name].iloc[i]
+                value = generated_df[name].iloc[i]
                 point_values[name].append(None if value != value else value)
 
         if self.merge_strategy == "demolish":
             base = dataset.select_points(
                 np.zeros(dataset.store.n_points, dtype=bool)
             ).materialize_points()
+        elif self.merge_strategy == "replace" and positions:
+            replaced_rows = np.unique(positions)
+            keep_mask = ~np.isin(point_parents(dataset.store), replaced_rows)
+            base = dataset.select_points(keep_mask).materialize_points()
         else:
             base = dataset
         new_dataset = (
