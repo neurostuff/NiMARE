@@ -12,6 +12,7 @@ import pytest
 
 from nimare import nimads
 from nimare.dataset import Dataset
+from nimare.io import convert_sleuth_to_studyset
 from nimare.tests.utils import get_test_data_path
 from nimare.utils import load_json
 
@@ -273,27 +274,30 @@ def test_studyset_merge(example_nimads_studyset):
         studyset1.merge("not a studyset")
 
 
-def test_studyset_merge_keeps_notes_of_a_shared_annotation():
-    """Both sides' notes survive when the studysets carry the same annotation.
+def test_studyset_merge_keeps_labels_of_separately_annotated_groups():
+    """Two groups labelled under the same annotation name both keep their labels.
 
     Annotations were merged by id only, so when both sides had the annotation the
     right side's notes were dropped and its analyses lost every label.
     """
-    studyset = nimads.Studyset(
-        os.path.join(get_test_data_path(), "neurosynth_laird_studyset.json")
-    )
-    ids = list(studyset.ids)
 
-    merged = studyset.slice(ids[:8]).merge(studyset.slice(ids[8:]))
+    def load(fname, diagnosis):
+        studyset = convert_sleuth_to_studyset(os.path.join(get_test_data_path(), fname))
+        frame = pd.DataFrame({"id": studyset.ids, "diagnosis": diagnosis})
+        return studyset.with_annotations_df(frame, name="moderators")
 
-    def labels(s):
-        return s.annotations_df.set_index("id").sort_index()
+    patients = load("test_sleuth_file.txt", "patients")
+    controls = load("test_sleuth_file2.txt", "controls")
+    expected = {
+        **dict.fromkeys(map(str, patients.ids), "patients"),
+        **dict.fromkeys(map(str, controls.ids), "controls"),
+    }
+    assert len(expected) == len(patients.ids) + len(controls.ids)
 
-    pd.testing.assert_frame_equal(labels(merged), labels(studyset))
-    label = "Neurosynth_TFIDF__memory"
-    assert sorted(merged.get_analyses_by_label(label)) == sorted(
-        studyset.get_analyses_by_label(label)
-    )
+    merged = patients.merge(controls)
+
+    labels = merged.annotations_df.set_index("id")["diagnosis"]
+    assert labels.to_dict() == expected
 
 
 def test_studyset_merge_prefers_left_notes_of_a_shared_annotation(
