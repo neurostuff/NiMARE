@@ -88,7 +88,7 @@ def from_parquet(directory, *, load_annotations=True, canonical_order=True):
     manifest = {}
     manifest_path = os.path.join(directory, "studyset.json")
     if os.path.exists(manifest_path):
-        with open(manifest_path) as fh:
+        with open(manifest_path, encoding="utf-8") as fh:
             manifest = json.load(fh)
 
     studies_t, analyses_t, coords_t = read("studies"), read("analyses"), read("coordinates")
@@ -372,7 +372,7 @@ def convert_neurostore_json_to_parquet(
     def load(source):
         if source is None or isinstance(source, dict):
             return source
-        with open(source) as fh:
+        with open(source, encoding="utf-8") as fh:
             return json.load(fh)
 
     studyset = load(studyset_source)

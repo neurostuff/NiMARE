@@ -409,6 +409,13 @@ def test_bibtex_reference_list_is_cached():
     assert all(entry.startswith("@") for entry in first)
 
 
+def test_bibtex_references_are_read_as_utf8():
+    """Non-ASCII author names in the packaged BibTeX file are decoded correctly."""
+    utils._bibtex_reference_list.cache_clear()
+    references = utils.get_description_references(r"\citep{Salo2023}")
+    assert "Alexandre Pérez" in references
+
+
 def test_clip_logp_values_keeps_values_a_p_value_could_not_hold():
     """A -log10(p) must not be clipped to the range of the p-value it came from.
 
