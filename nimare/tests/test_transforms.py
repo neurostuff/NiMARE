@@ -461,6 +461,11 @@ def test_images_to_coordinates_preserves_counts_and_replaces_points(testdata_ibm
         z_threshold=10.0, merge_strategy="replace"
     ).transform(studyset)
     assert high_thresh.coordinates.groupby("id").size().to_dict() == orig_counts
+    assert high_thresh.coordinates["id"].tolist() == studyset.coordinates["id"].tolist()
+    np.testing.assert_array_equal(
+        high_thresh.coordinates[["x", "y", "z"]].to_numpy(),
+        studyset.coordinates[["x", "y", "z"]].to_numpy(),
+    )
 
     # Filling a missing analysis preserves existing z_stat values on retained foci.
     filled_once = transforms.ImagesToCoordinates(
@@ -478,6 +483,74 @@ def test_images_to_coordinates_preserves_counts_and_replaces_points(testdata_ibm
         p4_z.to_numpy(dtype=float),
         demolish.coordinates.query("id == 'pain_04.nidm-1'")["z_stat"].to_numpy(dtype=float),
     )
+
+
+def test_images_to_coordinates_sliced_and_reordered_studyset(testdata_ibma):
+    """Sliced or reordered views must map generated and replaced foci to store rows."""
+    tst_dset = testdata_ibma.slice(
+        ["pain_01.nidm-1", "pain_02.nidm-1", "pain_03.nidm-1", "pain_04.nidm-1"]
+    )
+    tst_dset.images = tst_dset.images.query("id != 'pain_01.nidm-1'")
+    tst_dset.images = tst_dset.images.query("id != 'pain_03.nidm-1'")
+    studyset = transforms.normalize_collection(tst_dset)
+
+    orig_counts = studyset.coordinates.groupby("id").size().to_dict()
+    demolish = transforms.ImagesToCoordinates(
+        z_threshold=1.9, merge_strategy="demolish"
+    ).transform(studyset)
+    demolish_counts = demolish.coordinates.groupby("id").size().to_dict()
+
+    reordered = studyset.select_analyses(np.array([3, 2, 1, 0]))
+    reordered_replace = transforms.ImagesToCoordinates(
+        z_threshold=1.9, merge_strategy="replace"
+    ).transform(reordered)
+    assert reordered_replace.coordinates.groupby("id").size().to_dict() == {
+        "pain_02.nidm-1": demolish_counts["pain_02.nidm-1"],
+        "pain_03.nidm-1": orig_counts["pain_03.nidm-1"],
+        "pain_04.nidm-1": demolish_counts["pain_04.nidm-1"],
+    }
+    np.testing.assert_array_equal(
+        reordered_replace.coordinates.query("id == 'pain_03.nidm-1'")[["x", "y", "z"]].to_numpy(),
+        studyset.coordinates.query("id == 'pain_03.nidm-1'")[["x", "y", "z"]].to_numpy(),
+    )
+    np.testing.assert_array_equal(
+        reordered_replace.coordinates.query("id == 'pain_04.nidm-1'")[["x", "y", "z"]].to_numpy(),
+        demolish.coordinates.query("id == 'pain_04.nidm-1'")[["x", "y", "z"]].to_numpy(),
+    )
+    reordered_sources = reordered_replace.metadata.set_index("id")["coordinate_source"]
+    assert reordered_sources["pain_03.nidm-1"] == "original"
+
+    reordered_fill = transforms.ImagesToCoordinates(
+        z_threshold=1.9, merge_strategy="fill"
+    ).transform(reordered)
+    assert reordered_fill.coordinates.groupby("id").size().to_dict() == {
+        "pain_02.nidm-1": demolish_counts["pain_02.nidm-1"],
+        "pain_03.nidm-1": orig_counts["pain_03.nidm-1"],
+        "pain_04.nidm-1": orig_counts["pain_04.nidm-1"],
+    }
+    np.testing.assert_array_equal(
+        reordered_fill.coordinates.query("id == 'pain_02.nidm-1'")[["x", "y", "z"]].to_numpy(),
+        demolish.coordinates.query("id == 'pain_02.nidm-1'")[["x", "y", "z"]].to_numpy(),
+    )
+
+    sliced = studyset.slice(["pain_03.nidm-1", "pain_04.nidm-1"])
+    sliced_replace = transforms.ImagesToCoordinates(
+        z_threshold=1.9, merge_strategy="replace"
+    ).transform(sliced)
+    assert sliced_replace.coordinates.groupby("id").size().to_dict() == {
+        "pain_03.nidm-1": orig_counts["pain_03.nidm-1"],
+        "pain_04.nidm-1": demolish_counts["pain_04.nidm-1"],
+    }
+    np.testing.assert_array_equal(
+        sliced_replace.coordinates.query("id == 'pain_03.nidm-1'")[["x", "y", "z"]].to_numpy(),
+        studyset.coordinates.query("id == 'pain_03.nidm-1'")[["x", "y", "z"]].to_numpy(),
+    )
+    np.testing.assert_array_equal(
+        sliced_replace.coordinates.query("id == 'pain_04.nidm-1'")[["x", "y", "z"]].to_numpy(),
+        demolish.coordinates.query("id == 'pain_04.nidm-1'")[["x", "y", "z"]].to_numpy(),
+    )
+    sliced_sources = sliced_replace.metadata.set_index("id")["coordinate_source"]
+    assert sliced_sources["pain_03.nidm-1"] == "original"
 
 
 @pytest.mark.parametrize(

@@ -682,7 +682,9 @@ class ImagesToCoordinates(NiMAREBase):
 
         # Append only the newly generated foci to the analyses they belong to,
         # after dropping any existing foci that the merge strategy discards.
-        row_of = dataset.row_of_id()
+        store_row_of = {
+            str(key): int(row) for key, row in zip(dataset.view.keys, dataset.view.index)
+        }
         extra_cols = [
             c
             for c in generated_df.columns
@@ -698,7 +700,7 @@ class ImagesToCoordinates(NiMAREBase):
                 generated_df["z"],
             )
         ):
-            row = row_of.get(str(analysis_id))
+            row = store_row_of.get(str(analysis_id))
             if row is None:
                 continue
             positions.append(row)
@@ -731,7 +733,7 @@ class ImagesToCoordinates(NiMAREBase):
         source = metadata.set_index("id")["coordinate_source"]
         new_dataset = new_dataset.with_metadata(
             "coordinate_source",
-            [source.get(str(key), "original") for key in new_dataset.ids],
+            [source.get(str(key), "original") for key in new_dataset.store.analysis_full_key],
         )
         return new_dataset
 
