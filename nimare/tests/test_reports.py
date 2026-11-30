@@ -285,9 +285,7 @@ def test_reorder_matrix_defined_only_symmetric():
     mat[:, 3] = np.nan
     labels = [f"s{i}" for i in range(6)]
 
-    new_mat, new_rows, new_cols = _reorder_matrix_defined_only(
-        mat, labels, labels, symmetric=True
-    )
+    new_mat, new_rows, new_cols = _reorder_matrix_defined_only(mat, labels, labels, symmetric=True)
 
     assert new_rows == new_cols
     assert new_rows[-1] == "s3"
