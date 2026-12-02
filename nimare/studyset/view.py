@@ -111,12 +111,22 @@ class View:
         return got
 
     @property
-    def study_keys(self):
-        """Unique study ids of the selected analyses."""
-        got = self._cache.get("study_keys")
+    def study_rows(self):
+        """Store rows of the selected analyses' studies, in :attr:`study_keys` order."""
+        got = self._cache.get("study_rows")
         if got is None:
             store = self.store
-            got = np.unique(store.study_key[store.study_idx[self.index]])
+            rows = np.unique(store.study_idx[self.index])
+            got = rows[np.argsort(store.study_key[rows], kind="stable")]
+            self._cache["study_rows"] = got
+        return got
+
+    @property
+    def study_keys(self):
+        """Unique study ids of the selected analyses, sorted."""
+        got = self._cache.get("study_keys")
+        if got is None:
+            got = self.store.study_key[self.study_rows]
             self._cache["study_keys"] = got
         return got
 

@@ -32,15 +32,28 @@ __all__ = [
 ]
 
 
-def with_metadata(store, name, values, *, level="analysis"):
-    """Return a new store with one extra dense metadata column."""
-    values = np.asarray(values)
+def with_metadata(store, name, values, rows=None, *, level="analysis"):
+    """Return a new store with one dense metadata column set on ``rows``.
+
+    ``values[i]`` belongs to store row ``rows[i]``; ``rows`` defaults to every
+    row in order. Rows left out keep the column's existing value, or ``None``.
+    """
     target = store.metadata if level == "analysis" else store.study_metadata
-    expected = store.n_analyses if level == "analysis" else store.n_studies
-    if len(values) != expected:
-        raise ValueError(f"expected {expected} values, got {len(values)}")
+    n_rows = store.n_analyses if level == "analysis" else store.n_studies
+    rows = np.arange(n_rows) if rows is None else np.asarray(rows, dtype=np.int64)
+    if len(values) != len(rows):
+        raise ValueError(f"expected {len(rows)} values, got {len(values)}")
+    if np.array_equal(np.sort(rows), np.arange(n_rows)):
+        column = np.asarray(values)[np.argsort(rows)]
+    else:
+        column = np.array(
+            target.get(name) if name in target else np.full(n_rows, None), dtype=object
+        )
+        for row, value in zip(rows, values):
+            column[row] = value
     updated = target.copy()
-    updated.add_dense(name, values)
+    updated.sparse.pop(name, None)
+    updated.add_dense(name, column)
     return replace_store(
         store, **{"metadata" if level == "analysis" else "study_metadata": updated}
     )

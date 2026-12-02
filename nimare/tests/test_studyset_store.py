@@ -219,6 +219,61 @@ def test_with_annotation_shares_untouched_columns(store):
     assert check_invariants(added) == []
 
 
+def test_with_metadata_aligns_values_to_the_selection(store):
+    """Values follow ``ids`` order on a reordered or sliced studyset."""
+    studyset = Studyset(store)
+    if len(studyset.ids) < 2:
+        pytest.skip("needs two analyses")
+    ids = list(studyset.ids)
+
+    reordered = studyset.select_analyses(np.arange(len(ids))[::-1])
+    labelled = reordered.with_metadata("label", list(reordered.ids))
+    frame = labelled.metadata
+    assert frame["label"].tolist() == frame["id"].tolist()
+
+    sliced = studyset.slice(ids[:1])
+    labelled = sliced.with_metadata("label", ["kept"])
+    assert labelled.metadata["label"].tolist() == ["kept"]
+    assert check_invariants(labelled.store) == []
+
+    # Analyses outside the selection keep their existing value.
+    everywhere = studyset.with_metadata("label", ["old"] * len(ids))
+    updated = everywhere.slice(ids[:1]).with_metadata("label", ["new"])
+    full = Studyset(updated.store).metadata.set_index("id")["label"]
+    assert full[ids[0]] == "new"
+    assert (full.drop(ids[0]) == "old").all()
+
+    with pytest.raises(ValueError, match="expected 1 values, got 2"):
+        sliced.with_metadata("label", ["a", "b"])
+
+
+def test_with_metadata_overwrites_a_sparse_column_on_a_slice():
+    """Overwriting a sparse column on a slice keeps the other analyses' values."""
+    studyset = Studyset(from_nimads(fixture_path("neurosynth_laird_studyset.json")))
+    assert "year" in studyset.store.metadata.sparse
+    before = studyset.metadata.set_index("id")["year"]
+    first = studyset.ids[0]
+
+    updated = studyset.slice([first]).with_metadata("year", [1900])
+
+    after = Studyset(updated.store).metadata.set_index("id")["year"]
+    assert after[first] == 1900
+    assert after.drop(first).tolist() == before.drop(first).tolist()
+    assert list(updated.store.metadata.keys()).count("year") == 1
+
+
+def test_with_metadata_study_level_follows_study_ids(store):
+    """Study-level values follow ``study_ids`` order on a sliced studyset."""
+    studyset = Studyset(store)
+    if len(studyset.study_ids) < 2:
+        pytest.skip("needs two studies")
+    last_study = studyset.study_ids[-1]
+    sliced = studyset.slice([last_study], filter_level="study")
+    labelled = sliced.with_metadata("site", ["here"], level="study")
+    assert set(labelled.metadata["site"]) == {"here"}
+    assert set(labelled.metadata["study_id"]) == {last_study}
+
+
 # ------------------------------------------------------------ harmonisation
 
 

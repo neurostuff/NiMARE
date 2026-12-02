@@ -725,8 +725,14 @@ class Studyset:
         return Studyset._wrap(View(store, self._view.index, None, self._view.context))
 
     def with_metadata(self, name, values, *, level="analysis"):
-        """Return a studyset with one extra metadata column. Copy-on-write."""
-        store = edit.with_metadata(self.store, name, values, level=level)
+        """Return a studyset with one extra metadata column. Copy-on-write.
+
+        ``values`` has one entry per analysis, in :attr:`ids` order, or one per
+        study, in :attr:`study_ids` order, when ``level="study"``. Analyses and
+        studies outside the selection keep the column's existing value.
+        """
+        rows = self._view.index if level == "analysis" else self._view.study_rows
+        store = edit.with_metadata(self.store, name, values, rows, level=level)
         return self._with_store(store)
 
     def with_texts(self, rows, field, values):
