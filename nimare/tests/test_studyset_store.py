@@ -24,6 +24,7 @@ from nimare.studyset.layout import (
     point_parents,
     ranges_to_indices,
 )
+from nimare.studyset.store import replace as replace_store
 from nimare.tests.utils import get_test_data_path
 
 FIXTURES = (
@@ -262,16 +263,48 @@ def test_with_metadata_overwrites_a_sparse_column_on_a_slice():
     assert list(updated.store.metadata.keys()).count("year") == 1
 
 
-def test_with_metadata_study_level_follows_study_ids(store):
-    """Study-level values follow ``study_ids`` order on a sliced studyset."""
+@pytest.mark.parametrize("declared", [True, False])
+def test_with_metadata_study_level_follows_study_ids(store, declared):
+    """Study-level values follow ``study_ids`` order, with or without declared metadata."""
+    if not declared:
+        store = replace_store(store, study_has_metadata=np.zeros(store.n_studies, dtype=bool))
     studyset = Studyset(store)
-    if len(studyset.study_ids) < 2:
-        pytest.skip("needs two studies")
-    last_study = studyset.study_ids[-1]
-    sliced = studyset.slice([last_study], filter_level="study")
-    labelled = sliced.with_metadata("site", ["here"], level="study")
-    assert set(labelled.metadata["site"]) == {"here"}
-    assert set(labelled.metadata["study_id"]) == {last_study}
+    if len(studyset.study_ids) < 3:
+        pytest.skip("needs three studies")
+    kept = list(studyset.study_ids[-1:-3:-1])  # the last two studies, out of order
+    sliced = studyset.slice(kept, filter_level="study")
+    assert list(sliced.study_ids) == sorted(kept)
+    sites = [f"site of {study}" for study in sliced.study_ids]
+
+    labelled = sliced.with_metadata("site", sites, level="study")
+
+    frame = labelled.metadata
+    assert set(frame["study_id"]) == set(kept)
+    assert (frame["site"] == "site of " + frame["study_id"]).all()
+    exported = {
+        study["id"]: study.get("metadata") or {} for study in labelled.to_dict()["studies"]
+    }
+    assert {sid: exported[sid].get("site") for sid in kept} == {
+        sid: f"site of {sid}" for sid in kept
+    }
+
+
+def test_with_metadata_rejects_conflicting_values_for_a_repeated_analysis(store):
+    """An analysis selected twice takes one value, or the edit raises."""
+    studyset = Studyset(store)
+    repeated = studyset.select_analyses(np.array([0, 0]))
+
+    same = repeated.with_metadata("label", ["a", "a"])
+    assert same.metadata["label"].tolist() == ["a", "a"]
+    with pytest.raises(ValueError, match="selected more than once with different values"):
+        repeated.with_metadata("label", ["a", "b"])
+
+
+def test_study_rows_are_read_only(store):
+    """The cached study rows cannot be edited to redirect a study-level write."""
+    rows = Studyset(store).view.study_rows
+    with pytest.raises(ValueError):
+        rows[0] = rows[-1]
 
 
 # ------------------------------------------------------------ harmonisation

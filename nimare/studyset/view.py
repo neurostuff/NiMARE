@@ -118,12 +118,13 @@ class View:
             store = self.store
             rows = np.unique(store.study_idx[self.index])
             got = rows[np.argsort(store.study_key[rows], kind="stable")]
+            got.flags.writeable = False
             self._cache["study_rows"] = got
         return got
 
     @property
     def study_keys(self):
-        """Unique study ids of the selected analyses, sorted."""
+        """Unique study ids of the selected analyses."""
         got = self._cache.get("study_keys")
         if got is None:
             got = self.store.study_key[self.study_rows]
