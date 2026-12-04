@@ -726,7 +726,8 @@ class Studyset:
 
     def with_metadata(self, name, values, *, level="analysis"):
         """Return a studyset with one extra metadata column. Copy-on-write."""
-        store = edit.with_metadata(self.store, name, values, level=level)
+        rows = self._view.index if level == "analysis" else self._view.study_rows
+        store = edit.with_metadata(self.store, name, values, rows, level=level)
         return self._with_store(store)
 
     def with_texts(self, rows, field, values):

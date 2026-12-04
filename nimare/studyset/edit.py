@@ -32,18 +32,48 @@ __all__ = [
 ]
 
 
-def with_metadata(store, name, values, *, level="analysis"):
-    """Return a new store with one extra dense metadata column."""
-    values = np.asarray(values)
+def with_metadata(store, name, values, rows=None, *, level="analysis"):
+    """Return a new store with one dense metadata column set on ``rows``."""
     target = store.metadata if level == "analysis" else store.study_metadata
-    expected = store.n_analyses if level == "analysis" else store.n_studies
-    if len(values) != expected:
-        raise ValueError(f"expected {expected} values, got {len(values)}")
+    n_rows = store.n_analyses if level == "analysis" else store.n_studies
+    rows = np.arange(n_rows) if rows is None else np.asarray(rows, dtype=np.int64)
+    if len(values) != len(rows):
+        raise ValueError(f"expected {len(rows)} values, got {len(values)}")
+    if np.array_equal(np.sort(rows), np.arange(n_rows)):
+        column = np.asarray(values)[np.argsort(rows)]
+    else:
+        column = np.array(
+            target.get(name) if name in target else np.full(n_rows, None), dtype=object
+        )
+        given = {}
+        for row, value in zip(rows.tolist(), values):
+            if row in given and not _same_value(given[row], value):
+                raise ValueError(
+                    f"{level} row {row} is selected more than once with different values: "
+                    f"{given[row]!r} and {value!r}"
+                )
+            given[row] = value
+            column[row] = value
     updated = target.copy()
-    updated.add_dense(name, values)
-    return replace_store(
-        store, **{"metadata" if level == "analysis" else "study_metadata": updated}
+    updated.sparse.pop(name, None)
+    updated.add_dense(name, column)
+    if level == "analysis":
+        return replace_store(store, metadata=updated)
+    declared = store.study_has_metadata
+    declared = (
+        np.zeros(n_rows, dtype=bool)
+        if declared is None or len(declared) != n_rows
+        else declared.copy()
     )
+    declared[rows] = True
+    return replace_store(store, study_metadata=updated, study_has_metadata=declared)
+
+
+def _same_value(a, b):
+    """Report whether two metadata values are equal; missing values equal each other."""
+    if is_missing(a) or is_missing(b):
+        return is_missing(a) and is_missing(b)
+    return bool(np.array_equal(np.asarray(a, dtype=object), np.asarray(b, dtype=object)))
 
 
 def with_annotation(store, name, labels, matrix, rows, note_key_types=None):
