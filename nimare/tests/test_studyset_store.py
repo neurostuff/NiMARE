@@ -383,6 +383,30 @@ def test_column_store_subset_drops_sparse_rows():
     assert out.sparse["declared_only"][0].tolist() == []
 
 
+def test_column_store_get_follows_an_unsorted_selection():
+    """Check that a sparse column read through a reordered ``sel`` keeps each row's value."""
+    from nimare.studyset.columns import ColumnStore
+
+    cs = ColumnStore(4)
+    cs.add_sparse("sparse", [0, 2, 3], ["zero", "two", "three"])
+    assert cs.get("sparse", sel=np.array([3, 1, 2, 0])).tolist() == [
+        "three",
+        None,
+        "two",
+        "zero",
+    ]
+    assert cs.get("sparse", sel=np.array([2, 2])).tolist() == ["two", "two"]
+
+
+def test_reversed_selection_keeps_metadata_aligned(store):
+    """Check that reordering analyses reorders their metadata with them."""
+    studyset = Studyset(store)
+    forward = studyset.metadata.set_index("id")
+    reverse = studyset.select_analyses(np.arange(len(studyset.ids))[::-1]).metadata
+    reverse = reverse.set_index("id").reindex(forward.index)
+    assert forward.astype(object).equals(reverse.astype(object))
+
+
 def test_annotation_payload_matches_on_the_study_analysis_pair():
     """Check that notes are not attached by a non-unique analysis id."""
     document = {

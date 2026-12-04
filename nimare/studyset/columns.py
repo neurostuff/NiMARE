@@ -221,12 +221,14 @@ class ColumnStore:
             return out
         if n == 0:
             return out
+        # Look ``sel`` up in the column's rows, not the reverse: a view's index
+        # is unsorted after a reordering select, and may repeat a row.
+        order = np.argsort(idx, kind="stable")
+        pos, ok = sorted_lookup(idx[order], sel)
         # Assign element-wise so that list-valued entries (sample_sizes, for
         # one) stay single objects rather than being broadcast into a 2-D array.
-        pos, ok = sorted_lookup(sel, idx)
-        for p, keep, value in zip(pos, ok, values):
-            if keep:
-                out[int(p)] = value
+        for i in np.flatnonzero(ok):
+            out[i] = values[order[pos[i]]]
         return out
 
     def entries(self, name):
