@@ -2,6 +2,7 @@
 
 import logging
 import os.path as op
+import re
 from functools import lru_cache
 
 import pandas as pd
@@ -10,6 +11,55 @@ from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
 from nimare.utils import get_resource_path
 
 LGR = logging.getLogger(__name__)
+
+
+# The ACE rules use a bounded window around each term to look for prose.
+_SPACE_TERMS = {
+    term: re.compile(r"\b.{30,40}\b" + term + r".{30,40}\b")
+    for term in ("mni", "talairach", "afni", "spm", "brainvoyager", "fsl")
+}
+
+
+def guess_space(text):
+    """Guess an article's reported stereotactic coordinate space from its text.
+
+    Parameters
+    ----------
+    text : str
+        Article text. The heuristic needs prose around diagnostic terms, so
+        isolated keywords or short abstracts may provide insufficient evidence.
+
+    Returns
+    -------
+    str
+        One of "MNI", "TAL", or "UNKNOWN". Mixed or absent evidence returns
+        "UNKNOWN".
+
+    Notes
+    -----
+    This implements the text heuristic from Neurosynth's Automated Coordinate
+    Extraction (ACE). It scans the text for fixed context windows around
+    template and software terms, with runtime proportional to text length.
+    Software terms take precedence over template names. This is a heuristic
+    and does not validate an article's reported coordinate system.
+
+    References
+    ----------
+    .. [1] https://github.com/neurosynth/ACE/blob/4e1d8fa8f924547a41c6d8b79cbd9ef9ffef14c2/ace/extract.py
+    """
+    text = text.lower()
+    mni_software = any(_SPACE_TERMS[term].search(text) for term in ("spm", "fsl"))
+    tal_software = any(_SPACE_TERMS[term].search(text) for term in ("afni", "brainvoyager"))
+
+    if mni_software or tal_software:
+        mni, tal = mni_software, tal_software
+    else:
+        mni = bool(_SPACE_TERMS["mni"].search(text))
+        tal = bool(_SPACE_TERMS["talairach"].search(text))
+
+    if mni == tal:
+        return "UNKNOWN"
+    return "MNI" if mni else "TAL"
 
 
 def _prepare_text_documents(text_df, text_column):

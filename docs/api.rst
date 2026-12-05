@@ -108,6 +108,12 @@ For more information about the components of coordinate-based meta-analysis in N
    annotate.utils
 
 
+.. autosummary::
+   :toctree: generated/
+
+   annotate.guess_space
+
+
 .. _api_decode_ref:
 
 :mod:`nimare.decode`: Functional characterization analysis

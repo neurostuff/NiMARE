@@ -4,7 +4,7 @@ from . import cogat, gclda, lda, text, utils
 from .cogat import CogAtLemmatizer, expand_counts, extract_cogat
 from .gclda import GCLDAModel
 from .lda import LDAModel
-from .text import generate_counts
+from .text import generate_counts, guess_space
 
 __all__ = [
     "CogAtLemmatizer",
@@ -13,6 +13,7 @@ __all__ = [
     "GCLDAModel",
     "LDAModel",
     "generate_counts",
+    "guess_space",
     "cogat",
     "gclda",
     "lda",
