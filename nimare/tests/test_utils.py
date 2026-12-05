@@ -451,3 +451,29 @@ def test_find_citations_without_citations(caplog):
     with caplog.at_level(logging.WARNING, logger="nimare.utils"):
         assert utils.get_description_references("A description with no citations.") == ""
     assert "not found" not in caplog.text
+
+
+def test_get_masker_drops_a_singleton_fourth_dimension(tmp_path):
+    """A mask saved as (x, y, z, 1) gives the same 3D masker as the (x, y, z) mask.
+
+    NiftiMasker accepts both, but the kernels read the shape and voxel sizes from
+    ``masker.mask_img``, so a fourth dimension reached them and broke the (M)KDA kernels.
+    """
+    mask3d = utils.get_template("mni152_2mm", mask="brain")
+    data = np.asanyarray(mask3d.dataobj).astype(np.int8)
+    mask4d = nib.Nifti1Image(data[..., np.newaxis], mask3d.affine)
+    path = tmp_path / "mask4d.nii.gz"
+    nib.save(mask4d, path)
+
+    for mask in (mask4d, str(path)):
+        masker = utils.get_masker(mask)
+        assert masker.mask_img.shape == mask3d.shape
+        assert len(masker.mask_img.header.get_zooms()) == 3
+        np.testing.assert_array_equal(np.asanyarray(masker.mask_img.dataobj) > 0, data > 0)
+
+
+def test_get_masker_keeps_a_spatial_dimension_of_length_one():
+    """Only dimensions past the third are dropped, so a single-slice mask stays 3D."""
+    mask = nib.Nifti1Image(np.ones((4, 1, 5, 1), dtype=np.int8), np.eye(4))
+
+    assert utils.get_masker(mask).mask_img.shape == (4, 1, 5)

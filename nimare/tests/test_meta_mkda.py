@@ -2,6 +2,7 @@
 
 import logging
 
+import nibabel as nib
 import numpy as np
 import pytest
 from scipy import sparse as sp_sparse
@@ -748,3 +749,29 @@ def test_MKDADensity_subset_weights_reject_an_unknown_study():
     ma_maps = meta._collect_ma_maps()
     with pytest.raises(ValueError, match="was not weighted"):
         meta._compute_weights(ma_maps, study_ids=["not-a-study"] * ma_maps.shape[0])
+
+
+@pytest.mark.parametrize("estimator", [MKDADensity, KDA, MKDAChi2])
+def test_mkda_family_accepts_a_singleton_4d_mask(testdata_cbma_full, estimator):
+    """A (x, y, z, 1) mask gives the same result as the (x, y, z) mask.
+
+    The (M)KDA kernels took four voxel sizes from such a mask and raised a shape error.
+    """
+    affine = np.diag([4.0, 4.0, 4.0, 1.0])
+    affine[:3, 3] = [-90, -126, -72]
+    data = np.ones((46, 55, 46), dtype=np.int8)
+
+    def fit(mask_data):
+        mask = nib.Nifti1Image(mask_data, affine)
+        meta = estimator(mask=mask, null_method="approximate")
+        if estimator is MKDAChi2:
+            ids = list(testdata_cbma_full.ids)
+            result = meta.fit(
+                testdata_cbma_full.slice(ids[:10]), testdata_cbma_full.slice(ids[10:])
+            )
+            return result.get_map("z_desc-uniformity", return_type="array")
+        return meta.fit(testdata_cbma_full).get_map("z", return_type="array")
+
+    expected = fit(data)
+    assert np.ptp(expected) > 1  # the foci are in the mask, so the comparison means something
+    np.testing.assert_allclose(fit(data[..., np.newaxis]), expected)
