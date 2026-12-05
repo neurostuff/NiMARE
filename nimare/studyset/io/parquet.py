@@ -38,6 +38,35 @@ def _require_pyarrow():
         ) from exc
 
 
+def _image_reference_columns(names):
+    """Map each image type in an images table to its reference columns, preferred first.
+
+    Two layouts are read. A neurostore release stores ``<type>__source``.
+    :func:`write_parquet` stores the images frame, where ``<type>`` holds the resolved
+    reference and ``<type>__relative`` the relative one the studyset stored. The stored
+    form comes first so that a ``basepath`` given on load resolves it again; the resolved
+    column covers URLs and absolute paths, which have no relative form.
+    """
+    names = set(names)
+    suffixes = ("__source", "__relative")
+    types = {
+        name[: -len(suffix)] for name in names for suffix in suffixes if name.endswith(suffix)
+    }
+    types |= {
+        name
+        for name in names
+        if name not in ID_COLS and name != "space" and not name.endswith(suffixes)
+    }
+    return {
+        imtype: [
+            column
+            for column in (f"{imtype}__source", f"{imtype}__relative", imtype)
+            if column in names
+        ]
+        for imtype in sorted(types)
+    }
+
+
 def _resolve_rows(keys, wanted):
     """Row of each ``wanted`` value in ``keys``, or -1. Vectorized."""
     order = np.argsort(keys, kind="stable")
@@ -158,8 +187,8 @@ def from_parquet(directory, *, load_annotations=True, canonical_order=True):
         kind_codes = np.zeros(0, dtype=np.int16)
         point_values = ColumnStore(0)
 
-    # images: the release stores them as wide "<type>__source" columns, so the
-    # one-per-type ceiling has already been applied upstream
+    # images: one wide row per analysis, so the one-per-type ceiling has already
+    # been applied upstream
     images_t = read("images")
     img_parent, img_ref, img_type, img_space = [], [], [], []
     if images_t is not None and images_t.num_rows:
@@ -169,18 +198,22 @@ def from_parquet(directory, *, load_annotations=True, canonical_order=True):
             if "space" in images_t.schema.names
             else np.full(len(i_rows), None, dtype=object)
         )
-        for name in images_t.schema.names:
-            if not name.endswith("__source"):
-                continue
-            imtype = name[: -len("__source")]
-            values = np.asarray(images_t.column(name).to_pylist(), dtype=object)
-            present = np.flatnonzero(
-                np.asarray([v is not None for v in values], dtype=bool) & (i_rows >= 0)
-            )
-            img_parent.extend(i_rows[present].tolist())
-            img_ref.extend(values[present].tolist())
-            img_type.extend([imtype] * len(present))
-            img_space.extend(spaces[present].tolist())
+        for imtype, columns in _image_reference_columns(images_t.schema.names).items():
+            candidates = [images_t.column(column).to_pylist() for column in columns]
+            for row, values in enumerate(zip(*candidates)):
+                ref = next((v for v in values if not is_missing(v) and v != ""), None)
+                if ref is None or i_rows[row] < 0:
+                    continue
+                img_parent.append(int(i_rows[row]))
+                img_ref.append(ref)
+                img_type.append(imtype)
+                img_space.append(spaces[row])
+        # Rows were gathered type by type; the store wants them grouped by analysis.
+        order = np.argsort(np.asarray(img_parent, dtype=np.int64), kind="stable")
+        img_parent = [img_parent[i] for i in order]
+        img_ref = [img_ref[i] for i in order]
+        img_type = [img_type[i] for i in order]
+        img_space = [img_space[i] for i in order]
 
     annotations = {}
     if load_annotations:
@@ -231,8 +264,9 @@ def from_parquet(directory, *, load_annotations=True, canonical_order=True):
             len(img_ref),
             dense={
                 "analysis_idx": np.asarray(img_parent, dtype=np.int32),
-                "url": np.full(len(img_ref), None, dtype=object),
-                "filename": np.asarray(img_ref, dtype=object),
+                # The release keeps one reference per image; put a URL back in `url`.
+                "url": np.asarray([r if "://" in r else None for r in img_ref], dtype=object),
+                "filename": np.asarray([None if "://" in r else r for r in img_ref], dtype=object),
                 "value_type": np.asarray(img_type, dtype=object),
                 "space": np.asarray(img_space, dtype=object),
                 "metadata": np.full(len(img_ref), None, dtype=object),
