@@ -371,12 +371,18 @@ class GCLDAModel(NiMAREBase):
         diagonals in covariance matrix for spatial distribution, which the
         distributions are biased towards). The default is 50.0.
     symmetric : :obj:`bool`, optional
-        Whether or not to use symmetry constraint on subregions. Symmetry
-        requires n_regions = 2. The default is False.
+        Whether to constrain paired subregion means to be reflections of
+        each other across the x=0 plane. Requires an even number of subregions.
+        The default is True.
     seed_init : :obj:`int`, optional
         Initial value of random seed. The default is 1. Every random draw the model makes,
         during both initialization and sampling, derives from this value, so two models built
         and fitted with the same ``seed_init`` and the same data are identical.
+
+    symmetric_covariances : :obj:`bool`, optional
+        Require paired subregions to have mirrored covariance matrices.
+        Estimates are pooled across each pair after reflecting the first
+        subregion into the second. Requires ``symmetric=True``. Default is False.
 
     Attributes
     ----------
@@ -415,6 +421,7 @@ class GCLDAModel(NiMAREBase):
         dobs=25,
         roi_size=50.0,
         seed_init=1,
+        symmetric_covariances=False,
     ):
         LGR.info("Constructing/Initializing GCLDA Model")
         count_df = count_df.copy()
@@ -445,6 +452,9 @@ class GCLDAModel(NiMAREBase):
             # symmetric model only valid if R = 2
             raise ValueError("Cannot run a symmetric model unless n_regions is even.")
 
+        if symmetric_covariances and not symmetric:
+            raise ValueError("symmetric_covariances requires symmetric subregions.")
+
         # Initialize sampling parameters
         # The global sampling iteration of the model
         self.iter = 0
@@ -469,6 +479,7 @@ class GCLDAModel(NiMAREBase):
             "dobs": dobs,
             # Use constrained symmetry on subregions? (only for n_regions = 2)
             "symmetric": symmetric,
+            "symmetric_covariances": symmetric_covariances,
             "seed_init": seed_init,  # Random seed for initializing model
         }
 
@@ -852,6 +863,11 @@ class GCLDAModel(NiMAREBase):
 
         if self.params["symmetric"]:
             n_pairs = int(n_regions / 2)
+            symmetric_covariances = self.params.get("symmetric_covariances", False)
+            if symmetric_covariances:
+                reflection = np.ones(n_dim)
+                reflection[0] = -1
+                covariance_reflection = np.outer(reflection, reflection)
 
             # With symmetric subregions, we jointly compute all estimates for subregions 1 & 2,
             # constraining the means to be symmetric w.r.t. the origin along x-dimension
@@ -905,26 +921,38 @@ class GCLDAModel(NiMAREBase):
                     self.topics["regions_mu"][i_topic, region1, ...] = mu1
                     self.topics["regions_mu"][i_topic, region2, ...] = mu2
 
-                    # Estimate Covariances
-                    # Covariances are estimated independently
-                    # Covariance for subregion 1
-                    if n_obs1 <= 1:
-                        c_hat1 = default_roi
+                    if symmetric_covariances:
+                        # Pool the observations after reflecting region 1 into region 2.
+                        if total_obs <= 1:
+                            sigma2 = default_roi
+                        else:
+                            pooled_covariance = self._compute_covariance_from_stats(
+                                sum1 * reflection + sum2,
+                                cross1 * covariance_reflection + cross2,
+                                total_obs,
+                            )
+                            weight = total_obs / (total_obs + self.params["dobs"])
+                            sigma2 = weight * pooled_covariance + (1 - weight) * default_roi
+                        sigma1 = sigma2 * covariance_reflection
                     else:
-                        c_hat1 = self._compute_covariance_from_stats(sum1, cross1, n_obs1)
+                        # Covariance for subregion 1
+                        if n_obs1 <= 1:
+                            c_hat1 = default_roi
+                        else:
+                            c_hat1 = self._compute_covariance_from_stats(sum1, cross1, n_obs1)
 
-                    # Covariance for subregion 2
-                    if n_obs2 <= 1:
-                        c_hat2 = default_roi
-                    else:
-                        c_hat2 = self._compute_covariance_from_stats(sum2, cross2, n_obs2)
+                        # Covariance for subregion 2
+                        if n_obs2 <= 1:
+                            c_hat2 = default_roi
+                        else:
+                            c_hat2 = self._compute_covariance_from_stats(sum2, cross2, n_obs2)
 
-                    # Regularize the covariances, using the ratio of observations to
-                    # sample_constant
-                    d_c_1 = (n_obs1) / (n_obs1 + self.params["dobs"])
-                    d_c_2 = (n_obs2) / (n_obs2 + self.params["dobs"])
-                    sigma1 = (d_c_1 * c_hat1) + ((1 - d_c_1) * default_roi)
-                    sigma2 = (d_c_2 * c_hat2) + ((1 - d_c_2) * default_roi)
+                        # Regularize the covariances, using the ratio of observations to
+                        # sample_constant
+                        d_c_1 = (n_obs1) / (n_obs1 + self.params["dobs"])
+                        d_c_2 = (n_obs2) / (n_obs2 + self.params["dobs"])
+                        sigma1 = (d_c_1 * c_hat1) + ((1 - d_c_1) * default_roi)
+                        sigma2 = (d_c_2 * c_hat2) + ((1 - d_c_2) * default_roi)
 
                     # Store estimates in model object
                     self.topics["regions_sigma"][i_topic, region1, ...] = sigma1
