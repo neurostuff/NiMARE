@@ -110,6 +110,7 @@ For more information about the components of coordinate-based meta-analysis in N
 
 .. autosummary::
    :toctree: generated/
+   :template: function.rst
 
    annotate.guess_space
 

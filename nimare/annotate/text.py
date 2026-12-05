@@ -40,8 +40,10 @@ def guess_space(text):
     This implements the text heuristic from Neurosynth's Automated Coordinate
     Extraction (ACE). It scans the text for fixed context windows around
     template and software terms, with runtime proportional to text length.
-    Software terms take precedence over template names. This is a heuristic
-    and does not validate an article's reported coordinate system.
+    Software terms take precedence over template names. Context windows do
+    not cross line breaks, and software defaults can differ from the space
+    actually used in an article. Classification accuracy has not been
+    established for an arbitrary corpus.
 
     References
     ----------
