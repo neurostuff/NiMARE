@@ -7,10 +7,12 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from nimare import nimads
 from nimare.dataset import Dataset
+from nimare.io import convert_sleuth_to_studyset
 from nimare.tests.utils import get_test_data_path
 from nimare.utils import load_json
 
@@ -270,6 +272,79 @@ def test_studyset_merge(example_nimads_studyset):
     # Test invalid merge
     with pytest.raises(ValueError):
         studyset1.merge("not a studyset")
+
+
+def test_studyset_merge_keeps_labels_of_separately_annotated_groups():
+    """Two groups labelled under the same annotation name both keep their labels.
+
+    Annotations were merged by id only, so when both sides had the annotation the
+    right side's notes were dropped and its analyses lost every label.
+    """
+
+    def load(fname, diagnosis):
+        studyset = convert_sleuth_to_studyset(os.path.join(get_test_data_path(), fname))
+        frame = pd.DataFrame({"id": studyset.ids, "diagnosis": diagnosis})
+        return studyset.with_annotations_df(frame, name="moderators")
+
+    patients = load("test_sleuth_file.txt", "patients")
+    controls = load("test_sleuth_file2.txt", "controls")
+    expected = {
+        **dict.fromkeys(map(str, patients.ids), "patients"),
+        **dict.fromkeys(map(str, controls.ids), "controls"),
+    }
+    assert len(expected) == len(patients.ids) + len(controls.ids)
+
+    merged = patients.merge(controls)
+
+    labels = merged.annotations_df.set_index("id")["diagnosis"]
+    assert labels.to_dict() == expected
+
+
+def test_studyset_merge_prefers_left_notes_of_a_shared_annotation(
+    example_nimads_studyset, example_nimads_annotation
+):
+    """On a shared annotation, the left side's note wins and new keys are added."""
+    first = example_nimads_annotation["notes"][0]
+    right_annotation = json.loads(json.dumps(example_nimads_annotation))
+    right_annotation["note_keys"]["reviewed"] = "boolean"
+    for note in right_annotation["notes"]:
+        note["note"] = {"include": False, "reviewed": True}
+    left_annotation = json.loads(json.dumps(example_nimads_annotation))
+    left_annotation["notes"] = [first]
+    left = nimads.Studyset(example_nimads_studyset, annotations=left_annotation)
+    right = nimads.Studyset(example_nimads_studyset, annotations=right_annotation)
+
+    merged = left.merge(right)
+
+    notes = merged.annotations_df.set_index("id")
+    left_id = next(i for i in merged.ids if i.endswith(first["analysis"]))
+    assert bool(notes.loc[left_id, "include"]) is bool(first["note"]["include"])
+    others = notes.drop(index=left_id)
+    assert not others["include"].astype(bool).any()
+    assert others["reviewed"].astype(bool).all()
+
+
+def test_studyset_merge_of_a_shared_annotation_leaves_the_inputs_alone(
+    example_nimads_studyset, example_nimads_annotation
+):
+    """Merging copies the left note keys rather than updating the left store's own."""
+    left_annotation = json.loads(json.dumps(example_nimads_annotation))
+    left_annotation["note_keys"]["reviewed"] = None
+    right_annotation = json.loads(json.dumps(example_nimads_annotation))
+    right_annotation["note_keys"].update({"reviewed": "boolean", "score": "number"})
+    left = nimads.Studyset(example_nimads_studyset, annotations=left_annotation)
+    right = nimads.Studyset(example_nimads_studyset, annotations=right_annotation)
+
+    def note_keys(studyset):
+        return studyset.to_dict()["annotations"][0]["note_keys"]
+
+    before = note_keys(left)
+
+    merged = left.merge(right)
+
+    assert note_keys(left) == before
+    # A label the left side declares without a type takes the right-hand type.
+    assert note_keys(merged) == {"include": "boolean", "reviewed": "boolean", "score": "number"}
 
 
 def test_studyset_merge_preserves_execution_target():
