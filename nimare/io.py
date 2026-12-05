@@ -120,6 +120,7 @@ def _add_image_path(images, image_type, image_path, analysis_id=None, key=None):
 
     Two images of the same type on one analysis are ambiguous, and silently keeping the last
     one makes the choice invisible. Keep the first and say what was dropped.
+    Return whether the path was retained.
 
     ``key`` names the destination entry when it differs from ``image_type``, as it does for
     the studyset store's ``<type>__source`` columns.
@@ -131,9 +132,10 @@ def _add_image_path(images, image_type, image_path, analysis_id=None, key=None):
             f"Multiple '{image_type}' images found{location}. Keeping "
             f"'{images[key]}' and ignoring '{image_path}'."
         )
-        return
+        return False
 
     images[key] = image_path
+    return True
 
 
 COORDINATE_METADATA_PREFIX = "coordinate_"
@@ -2072,15 +2074,15 @@ def convert_neurovault_to_dataset(
                     with open(filename, "wb") as f:
                         f.write(r.content)
 
-                _add_image_path(
+                retained = _add_image_path(
                     dataset_dict[f"study-{coll_name}"]["contrasts"][contrast_name]["images"],
                     map_type_conversion[img_dict["map_type"]],
                     filename.as_posix(),
                     analysis_id=f"{coll_name}/{contrast_name}",
                 )
 
-                # aggregate sample sizes (should all be the same)
-                sample_sizes.append(img_dict["number_of_subjects"])
+                if retained:
+                    sample_sizes.append(img_dict["number_of_subjects"])
 
             if no_images:
                 raise ValueError(
