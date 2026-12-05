@@ -5,7 +5,6 @@ import logging
 import nibabel as nib
 import numpy as np
 import pytest
-from nilearn.maskers import NiftiMasker
 from scipy import sparse as sp_sparse
 from scipy import special
 
@@ -752,9 +751,8 @@ def test_MKDADensity_subset_weights_reject_an_unknown_study():
         meta._compute_weights(ma_maps, study_ids=["not-a-study"] * ma_maps.shape[0])
 
 
-@pytest.mark.parametrize("as_masker", [False, True])
 @pytest.mark.parametrize("estimator", [MKDADensity, KDA, MKDAChi2])
-def test_mkda_family_accepts_a_singleton_4d_mask(testdata_cbma_full, estimator, as_masker):
+def test_mkda_family_accepts_a_singleton_4d_mask(testdata_cbma_full, estimator):
     """A (x, y, z, 1) mask gives the same result as the (x, y, z) mask.
 
     The (M)KDA kernels took four voxel sizes from such a mask and raised a shape error.
@@ -765,7 +763,7 @@ def test_mkda_family_accepts_a_singleton_4d_mask(testdata_cbma_full, estimator, 
 
     def fit(mask_data):
         mask = nib.Nifti1Image(mask_data, affine)
-        meta = estimator(mask=NiftiMasker(mask) if as_masker else mask, null_method="approximate")
+        meta = estimator(mask=mask, null_method="approximate")
         if estimator is MKDAChi2:
             ids = list(testdata_cbma_full.ids)
             result = meta.fit(

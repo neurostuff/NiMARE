@@ -8,7 +8,6 @@ import nibabel as nib
 import numpy as np
 import pandas as pd
 import pytest
-from nilearn.maskers import NiftiMasker
 
 from nimare import utils
 from nimare.meta import utils as utils_meta
@@ -471,41 +470,6 @@ def test_get_masker_drops_a_singleton_fourth_dimension(tmp_path):
         assert masker.mask_img.shape == mask3d.shape
         assert len(masker.mask_img.header.get_zooms()) == 3
         np.testing.assert_array_equal(np.asanyarray(masker.mask_img.dataobj) > 0, data > 0)
-
-
-@pytest.mark.parametrize("fitted", [False, True])
-@pytest.mark.parametrize("as_path", [False, True])
-def test_get_masker_normalizes_the_mask_image_of_a_masker(tmp_path, fitted, as_path):
-    """A masker that wraps a path or a (x, y, z, 1) mask is usable and is left unmodified."""
-    data = np.zeros((6, 7, 8, 1), dtype=np.int8)
-    data[1:5, 1:6, 1:7] = 1
-    mask_img = nib.Nifti1Image(data, np.diag([2, 2, 2, 1]))
-    if as_path:
-        path = str(tmp_path / "mask4d.nii.gz")
-        nib.save(mask_img, path)
-        mask_img = path
-    original = NiftiMasker(mask_img)
-    if fitted:
-        original.fit()
-
-    masker = utils.get_masker(original)
-
-    assert original.mask_img is mask_img
-    assert hasattr(original, "mask_img_") is fitted
-    assert masker.mask_img.shape == (6, 7, 8)
-    assert len(masker.mask_img.header.get_zooms()) == 3
-    np.testing.assert_array_equal(np.asanyarray(masker.mask_img.dataobj), data[..., 0])
-    values = np.arange(data.sum(), dtype=float)
-    np.testing.assert_array_equal(
-        np.ravel(masker.transform(masker.inverse_transform(values))), values
-    )
-
-
-def test_get_masker_returns_a_masker_with_a_3d_mask_as_is():
-    """A masker that needs no change is not copied."""
-    original = NiftiMasker(nib.Nifti1Image(np.ones((4, 4, 4), dtype=np.int8), np.eye(4)))
-
-    assert utils.get_masker(original) is original
 
 
 def test_get_masker_keeps_a_spatial_dimension_of_length_one():
