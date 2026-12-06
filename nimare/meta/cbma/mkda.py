@@ -27,6 +27,7 @@ from nimare.utils import (
     _nlogp_to_logp_values,
     _p_to_logp_values,
     _round2,
+    mm2vox,
     vox2mm,
 )
 
@@ -986,6 +987,9 @@ class MKDAChi2(PairwiseCBMAEstimator):
         iter_df2 = iter_df2.copy()
         iter_df1[["x", "y", "z"]] = np.squeeze(iter_xyz1)
         iter_df2[["x", "y", "z"]] = np.squeeze(iter_xyz2)
+        # The kernel reads i, j, k when present, so they must match the drawn foci.
+        iter_df1[["i", "j", "k"]] = mm2vox(iter_df1[["x", "y", "z"]], self.masker.mask_img.affine)
+        iter_df2[["i", "j", "k"]] = mm2vox(iter_df2[["x", "y", "z"]], self.masker.mask_img.affine)
 
         n_selected_active_voxels = self.kernel_transformer.transform(
             iter_df1, self.masker, return_type="summary_array"
