@@ -206,6 +206,27 @@ def test_MKDAChi2_fwe_null_method_default_and_label_permutation(testdata_cbma):
     )
 
 
+def test_MKDAChi2_random_foci_null_uses_permuted_foci(testdata_cbma):
+    """The random-foci FWE null is built from the randomly drawn foci.
+
+    Each permutation must rebuild the MA maps at the drawn locations. If it reuses the
+    observed foci, every null maximum equals the observed maximum chi-squared value and
+    no voxel can survive FWE correction.
+    """
+    dset1 = testdata_cbma.slice(testdata_cbma.ids[:10])
+    dset2 = testdata_cbma.slice(testdata_cbma.ids[10:20])
+    meta = MKDAChi2(fwe_null_method="random-foci", random_state=0)
+    results = meta.fit(dset1, dset2)
+    corr = FWECorrector(method="montecarlo", n_iters=10, n_cores=1)
+    corr_results = corr.transform(results)
+
+    observed_max = results.get_map("chi2_desc-association", return_type="array").max()
+    null_max = corr_results.estimator.null_distributions_[
+        "values_desc-pFgA_level-voxel_corr-fwe_method-montecarlo"
+    ]
+    assert not np.allclose(null_max, observed_max)
+
+
 def test_MKDAChi2_invalid_fwe_null_method():
     """MKDAChi2 should reject unsupported FWE null methods."""
     with pytest.raises(
