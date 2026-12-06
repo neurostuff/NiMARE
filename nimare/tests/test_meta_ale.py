@@ -13,7 +13,7 @@ from scipy import sparse as sp_sparse
 
 import nimare
 from nimare.correct import FDRCorrector, FWECorrector
-from nimare.generate import create_coordinate_dataset
+from nimare.generate import create_coordinate_dataset, create_coordinate_studyset
 from nimare.meta import ale
 from nimare.meta.cbma import io_utils, pairwise_utils
 from nimare.meta.cbma.null_utils import _nearest_bin
@@ -416,6 +416,23 @@ def test_ALE_precomputed_ma_maps_do_not_leak_between_fit_calls(testdata_cbma):
     assert np.array_equal(
         second_result.get_map("stat", return_type="array"),
         expected.get_map("stat", return_type="array"),
+    )
+
+
+def test_ALE_montecarlo_null_does_not_leak_between_fit_calls():
+    """A Monte Carlo null from one fit should not affect a later fit with as many foci."""
+    _, first = create_coordinate_studyset(foci=3, sample_size=(10, 12), n_studies=10, seed=1)
+    _, second = create_coordinate_studyset(foci=3, sample_size=(80, 100), n_studies=10, seed=2)
+
+    meta = ale.ALE(null_method="montecarlo", n_iters=10, random_state=0)
+    meta.fit(first)
+    meta.fit(second)
+    expected = ale.ALE(null_method="montecarlo", n_iters=10, random_state=0)
+    expected.fit(second)
+
+    np.testing.assert_array_equal(
+        meta.null_distributions_["histweights_corr-none_method-montecarlo"],
+        expected.null_distributions_["histweights_corr-none_method-montecarlo"],
     )
 
 
