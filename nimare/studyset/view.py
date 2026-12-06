@@ -171,6 +171,8 @@ class View:
         idx = np.asarray(mask_or_positions)
         if idx.dtype == bool:
             idx = self.index[idx]
+        else:
+            idx = self.index[idx.astype(np.int64, copy=False)]
         return View(self.store, idx, self.point_mask, self.context)
 
     def select_keys(self, keys, *, allow_short=True, strict=True):
