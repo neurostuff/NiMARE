@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack as does_not_raise
 
+import numpy as np
 import pytest
 from numpy.random import RandomState
 
@@ -278,3 +279,20 @@ def test_create_neurovault_studyset():
     expected_columns = {"beta", "t", "varcope", "z"}
     assert isinstance(studyset, Studyset)
     assert expected_columns.issubset(studyset.images.columns)
+
+
+def test_create_coordinate_studyset_fwhm_controls_spread():
+    """A larger fwhm spreads the simulated foci further from the ground-truth focus."""
+    mean_distances = {}
+    for fwhm in (5, 20):
+        ground_truth_foci, studyset = create_coordinate_studyset(
+            foci=[(0, -52, 26)],
+            fwhm=fwhm,
+            n_studies=40,
+            n_noise_foci=0,
+            seed=0,
+        )
+        xyz = studyset.coordinates[["x", "y", "z"]].to_numpy()
+        mean_distances[fwhm] = np.linalg.norm(xyz - ground_truth_foci[0], axis=1).mean()
+
+    assert mean_distances[20] > mean_distances[5]
