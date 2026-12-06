@@ -281,13 +281,7 @@ def test_create_neurovault_studyset():
     assert expected_columns.issubset(studyset.images.columns)
 
 
-@pytest.mark.parametrize(
-    "generator",
-    [
-        create_coordinate_dataset,
-        create_coordinate_studyset
-    ]
-)
+@pytest.mark.parametrize("generator", [create_coordinate_dataset, create_coordinate_studyset])
 def test_fwhm_controls_spatial_spread(generator):
     """Test that increasing FWHM increases spatial spread."""
 
@@ -301,22 +295,13 @@ def test_fwhm_controls_spatial_spread(generator):
             fwhm=fwhm,
             n_studies=40,
             n_noise_foci=0,
-            seed=0
+            seed=0,
         )
 
-        xyz = data.coordinates[
-            ["x", "y", "z"]
-        ].to_numpy()
+        xyz = data.coordinates[["x", "y", "z"]].to_numpy()
 
-        distances = np.linalg.norm(
-            xyz - np.asarray(gt[0]),
-            axis=1
-        )
+        distances = np.linalg.norm(xyz - np.asarray(gt[0]), axis=1)
 
         mean_distances.append(distances.mean())
 
-    assert (
-        mean_distances[0]
-        < mean_distances[1]
-        < mean_distances[2]
-    )
+    assert mean_distances[0] < mean_distances[1] < mean_distances[2]
