@@ -361,7 +361,8 @@ def test_neurosynth_decode_label_in_every_study_has_zero_reverse_z():
     assert decoded_df.loc["every", "zReverse"] == 0.0
     # The other labels keep their direction, with a magnitude from scipy's uncorrected
     # chi-squared test on the same 2x2 table.
-    p = chi2_contingency([[15, 5], [5, 15]], correction=False).pvalue
+    # Index the result: scipy < 1.11 returns a plain tuple with no .pvalue attribute.
+    p = chi2_contingency([[15, 5], [5, 15]], correction=False)[1]
     z = norm.isf(p / 2)
     np.testing.assert_allclose(decoded_df.loc[["enriched", "depleted"], "zReverse"], [z, -z])
 
