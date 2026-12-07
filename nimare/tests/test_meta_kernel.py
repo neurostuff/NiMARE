@@ -285,3 +285,7 @@ def test_get_ale_kernel_sd_in_mm_is_independent_of_voxel_size(template_img, kwar
     np.testing.assert_allclose(_kernel_sd_mm(kernel_data, zooms), expected_sd_mm, rtol=1e-6)
     # Each of these kernels fits in the 31-voxel box, so cropping it must keep all its mass.
     np.testing.assert_allclose(kernel_data.sum(), 1, rtol=1e-9)
+    # The crop drops the surrounding (near-)zero planes: each border plane holds kernel mass.
+    for axis in range(3):
+        for border in (0, -1):
+            assert np.take(kernel_data, border, axis=axis).max() > np.spacing(1)
