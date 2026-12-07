@@ -751,7 +751,12 @@ def neurosynth_decode(
     ).T
     chi2_ri = two_way(cells)
     nlogp_ri = chi2_to_nlogp(chi2_ri, 1)
-    sign_ri = np.sign(p_selected_g_term - p_selected_g_noterm).ravel()  # pylint: disable=no-member
+    # The sign of P(selected | label) - P(selected | no label), taken from the table's cross
+    # product so that it is 0, not NaN, when a label is in every study and there are no
+    # unlabelled studies to estimate the second term from.
+    sign_ri = np.sign(
+        n_selected_term * n_unselected_noterm - n_selected_noterm * n_unselected_term
+    ).ravel()
 
     # Multiple comparisons correction across terms. Separately done for FI and RI.
     if correction is None:
