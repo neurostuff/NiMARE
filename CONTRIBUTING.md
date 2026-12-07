@@ -94,8 +94,21 @@ Submit a [pull request][link_pullrequest].
 
 A member of the development team will review your changes to confirm that they can be merged into the main codebase.
 
-Please use a sentence-case title for the pull request, and do not include any prefixes (e.g., ``[ENH]``), as we now use labels to distinguish pull request types.
+Start the pull request title with one type prefix, followed by a sentence-case summary of the change (e.g., ``[FIX] Use the drawn foci in MKDAChi2 random-foci permutations``):
+
+* ``[ENH]``: a new feature, parameter, or capability
+* ``[FIX]``: a bug fix
+* ``[MAINT]``: dependencies, packaging, version pins, or cleanup with no behavior change
+* ``[REF]``: a refactor with identical outputs
+* ``[PERF]``: a speed or memory improvement with identical outputs
+* ``[DOC]``: documentation, docstrings, and examples only
+* ``[TST]``: tests only
+* ``[CI]``: GitHub Actions and other CI configuration
+
+If a pull request needs two prefixes, it is probably two pull requests.
 The title should summarize the changes proposed in the pull request, with an emphasis on readability, as pull request titles are used directly in our release notes.
+
+If you work with a coding agent, point it at [AGENTS.md](https://github.com/neurostuff/NiMARE/blob/main/AGENTS.md), which covers how to reproduce, test, and document a change before opening a pull request.
 
 ## Development conventions
 
