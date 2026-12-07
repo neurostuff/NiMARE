@@ -56,6 +56,37 @@ def test_direct_sleuth_preserves_legacy_output(
     assert actual == expected
 
 
+@pytest.mark.parametrize("as_studyset", [False, True])
+@pytest.mark.parametrize(
+    ("headers", "study_order"),
+    [
+        # Dataset sorts "study-contrast" ids, and "A-B-c1" < "A-c1" because "B" < "c".
+        (["A-B: c1", "A: c1", "A: c2"], ["A-B", "A"]),
+        # A study comes at its first id: "A-0" < "A-B-c" < "A-z".
+        (["A: z", "A-B: c", "A: 0"], ["A", "A-B"]),
+    ],
+)
+def test_direct_sleuth_orders_hyphenated_studies_like_legacy(
+    tmp_path, headers, study_order, as_studyset
+):
+    """Order studies whose names contain a hyphen as the Dataset path does.
+
+    Regression test: on main, study "A" came before study "A-B".
+    """
+    path = tmp_path / "sleuth.txt"
+    blocks = [f"//{header}\n//Subjects=10\n{i} {i} {i}\n" for i, header in enumerate(headers)]
+    path.write_text("//Reference=MNI\n" + "".join(blocks))
+    legacy = io.convert_sleuth_to_dataset(str(path), target=None)
+    if as_studyset:
+        expected = Studyset.from_dataset(legacy).to_dict()
+        actual = io.convert_sleuth_to_studyset(str(path), target=None).to_dict()
+    else:
+        expected = io.convert_dataset_to_nimads_dict(legacy, studyset_id=None)
+        actual = io.convert_sleuth_to_nimads_dict(path)
+    assert [study["id"] for study in expected["studies"]] == study_order
+    assert actual == expected
+
+
 @pytest.mark.parametrize("input_kind", ["path", "tuple", "list"])
 def test_direct_sleuth_dict_accepts_paths(tmp_path, input_kind):
     """Keep the dictionary converter's supported path and sequence inputs."""
