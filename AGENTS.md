@@ -10,7 +10,8 @@ governance, labels and conventions; this file covers how to make and prove a cha
 - **Find the issue, and check for an existing PR.** Search open PRs for the issue number
   first. If someone already has a PR for it, review or build on that one; don't open a second.
 - **Bug fix: reproduce it on `main` first.** Run the issue's example and paste the actual
-  output into the PR. If you can't reproduce it, say so on the issue instead of opening a PR.
+  output into the PR. Use public or synthetic data, and redact anything private (participant
+  data, paths, tokens). If you can't reproduce it, say so on the issue instead of opening a PR.
 - **New feature, new parameter or API change: agree on the design first.** Comment on the
   issue with the proposed signature and behaviour, and wait for a maintainer. Features
   without an issue are usually closed.
@@ -39,7 +40,8 @@ governance, labels and conventions; this file covers how to make and prove a cha
    are real datasets. Take edge cases from what real data contains: empty, a single study,
    ties, NaN, duplicated IDs, Talairach and MNI mixed, a sliced, reordered or filtered Studyset.
 5. **Network calls are recorded once** with `pytest-vcr` cassettes in `nimare/tests/cassettes`.
-   Tests never depend on a live download.
+   New tests never depend on a live download. A few existing NeuroVault tests still do; a
+   timeout there isn't caused by your change.
 6. **Prove each new test with mutations.** Change the code it covers, one edit at a time, and
    check that the test fails each time:
    - revert each hunk of your fix;
@@ -55,7 +57,9 @@ governance, labels and conventions; this file covers how to make and prove a cha
 7. **Where a law exists, test the law**: round-trips (`from_parquet(to_parquet(x)) == x`),
    invariance to study order, and agreement with a reference implementation. A test that only
    checks nothing crashed is not enough on its own.
-8. **Seeds are explicit.** Anything random takes `random_state` and is tested with a fixed one.
+8. **Seeds are explicit.** New code that draws random numbers takes `random_state` and is tested
+   with a fixed one. Existing functions keep their parameter names (some take `seed`) unless a
+   deprecation is agreed on the issue.
 
 ## Scientific changes
 
@@ -79,8 +83,9 @@ must:
 - **Match the module you're editing**: naming, numpydoc docstrings, comment density.
   Black, line length 99.
 - **Don't edit `CHANGELOG.md`.** It is generated from the release notes.
-- **First contribution? Add yourself to `.zenodo.json`** in the same PR, so you're credited in
-  NiMARE's citation. Put your entry in `creators` just above the last one (Laird, Angela R.),
+- **First contribution? Add yourself to `.zenodo.json`** in the same PR if you'd like to be
+  credited in NiMARE's citation. It's optional: leave it out if you'd rather not list your name
+  and affiliation publicly. Put your entry in `creators` just above the last one (Laird, Angela R.),
   which stays last:
 
   ```json
@@ -152,7 +157,8 @@ python -m pytest nimare/tests/<the test files you touched or that import your ch
 The full unit suite (`make unittest`) runs in CI. A network failure there (NeuroVault, OSF) is
 not your PR's fault; say so rather than pushing empty commits.
 
-The PR body states:
+The PR body states, for each item that applies (write "n/a" and why for one that doesn't,
+e.g. no tests for a docs-only change):
 
 - the issue it closes (`Closes #N`);
 - the reproduction and its output on `main` and on the branch;
