@@ -9,6 +9,7 @@ from scipy import special
 
 import nimare
 from nimare.correct import FDRCorrector, FWECorrector
+from nimare.generate import create_coordinate_dataset
 from nimare.meta import KDA, MKDAChi2, MKDADensity, MKDAKernel
 
 
@@ -204,6 +205,27 @@ def test_MKDAChi2_fwe_null_method_default_and_label_permutation(testdata_cbma):
         "values_desc-pFgA_level-voxel_corr-fwe_method-montecarlo"
         in corr_results.estimator.null_distributions_.keys()
     )
+
+
+def test_MKDAChi2_random_foci_null_uses_the_drawn_foci():
+    """Random-foci permutations should build MA maps from the drawn foci.
+
+    Regression test for gh-1210: the drawn coordinates were written to x, y, z only, so the
+    kernel rebuilt the observed foci from the existing i, j, k columns and every null maximum
+    equalled the observed maximum.
+    """
+    _, dset1 = create_coordinate_dataset(foci=3, sample_size=(20, 30), n_studies=12, seed=1)
+    _, dset2 = create_coordinate_dataset(foci=3, sample_size=(20, 30), n_studies=12, seed=2)
+    meta = MKDAChi2(fwe_null_method="random-foci", random_state=0)
+    results = meta.fit(dset1, dset2)
+    corr = FWECorrector(method="montecarlo", n_iters=3, n_cores=1)
+    corr_results = corr.transform(results)
+
+    observed_max = results.get_map("chi2_desc-association", return_type="array").max()
+    null_max = corr_results.estimator.null_distributions_[
+        "values_desc-pFgA_level-voxel_corr-fwe_method-montecarlo"
+    ]
+    assert np.all(null_max < observed_max)
 
 
 def test_MKDAChi2_invalid_fwe_null_method():
