@@ -56,16 +56,21 @@ def test_direct_sleuth_preserves_legacy_output(
     assert actual == expected
 
 
-@pytest.mark.parametrize("input_kind", ["path", "tuple", "list"])
+@pytest.mark.parametrize("input_kind", ["path", "tuple", "list", "generator"])
 def test_direct_sleuth_dict_accepts_paths(tmp_path, input_kind):
-    """Keep the dictionary converter's supported path and sequence inputs."""
+    """Keep the dictionary converter's supported path and iterable inputs."""
     path = tmp_path / "sleuth.txt"
     path.write_text("//Reference=MNI\n//Study: task\n//Subjects=12\n1 2 3\n")
-    source = {"path": path, "tuple": (path,), "list": [path]}[input_kind]
+    source = {
+        "path": path,
+        "tuple": (path,),
+        "list": [path],
+        "generator": (p for p in [path]),
+    }[input_kind]
     assert io.convert_sleuth_to_nimads_dict(source) == io.convert_sleuth_to_nimads_dict(str(path))
 
 
-@pytest.mark.parametrize("input_kind", ["path", "tuple", "list"])
+@pytest.mark.parametrize("input_kind", ["path", "tuple", "list", "generator"])
 def test_direct_sleuth_studyset_accepts_paths(tmp_path, input_kind):
     """Read path-like Sleuth files into a Studyset, as the legacy path reads strings.
 
@@ -75,19 +80,34 @@ def test_direct_sleuth_studyset_accepts_paths(tmp_path, input_kind):
     path.write_text("//Reference=MNI\n//Study: task\n//Subjects=12\n1 2 3\n")
     other = tmp_path / "other.txt"
     other.write_text("//Reference=TAL\n//Study: control\n//Subjects=8\n4 5 6\n")
-    source = {"path": path, "tuple": (path, other), "list": [path, other]}[input_kind]
+    source = {
+        "path": path,
+        "tuple": (path, other),
+        "list": [path, other],
+        "generator": (p for p in [path, other]),
+    }[input_kind]
     legacy_source = str(path) if input_kind == "path" else [str(path), str(other)]
     expected = Studyset.from_dataset(io.convert_sleuth_to_dataset(legacy_source)).to_dict()
     assert io.convert_sleuth_to_studyset(source).to_dict() == expected
 
 
 @pytest.mark.parametrize("as_studyset", [False, True])
-def test_direct_sleuth_rejects_unsupported_input_types(as_studyset):
-    """Raise a ValueError naming the type when text_file is neither a path nor a sequence."""
+@pytest.mark.parametrize(
+    ("text_file", "message"),
+    [
+        # Not an int: open() would read that file descriptor.
+        (1.5, r"parameter 'text_file'.*float"),
+        # Iterable, but of ints rather than paths.
+        (b"sleuth.txt", r"parameter 'text_file'.*bytes"),
+        (bytearray(b"sleuth.txt"), r"parameter 'text_file'.*bytearray"),
+        ([1.5], r"a path in 'text_file'.*float"),
+    ],
+)
+def test_direct_sleuth_rejects_unsupported_input_types(text_file, message, as_studyset):
+    """Raise a ValueError naming the type of an input or element that is not a path."""
     convert = io.convert_sleuth_to_studyset if as_studyset else io.convert_sleuth_to_nimads_dict
-    # Not an int: open() would read that file descriptor.
-    with pytest.raises(ValueError, match="Unsupported type for parameter 'text_file'.*float"):
-        convert(1.5)
+    with pytest.raises(ValueError, match=f"Unsupported type for {message}"):
+        convert(text_file)
 
 
 @pytest.mark.parametrize("as_studyset", [False, True])

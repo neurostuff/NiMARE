@@ -5,6 +5,7 @@ import logging
 import os
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from functools import lru_cache
 from itertools import groupby
 from operator import itemgetter
@@ -1435,7 +1436,7 @@ def convert_sleuth_to_studyset(text_file, target="ale_2mm"):
 
     Parameters
     ----------
-    text_file : :obj:`str`, :obj:`pathlib.Path`, or sequence of such
+    text_file : :obj:`str`, :obj:`pathlib.Path`, or iterable of such
         Path to Sleuth-format text file.
         More than one text file may be provided.
     target : {'ale_2mm', 'mni152_2mm'} or None, optional
@@ -1460,7 +1461,12 @@ def _sleuth_to_nimads(text_file, target, studyset_id, studyset_name):
     """Build a NIMADS payload from one or more Sleuth text files."""
     if isinstance(text_file, (str, os.PathLike)):
         text_file = os.fspath(text_file)
-    elif isinstance(text_file, Sequence):
+    # bytes are iterable, but of ints rather than paths.
+    elif isinstance(text_file, Iterable) and not isinstance(text_file, (bytes, bytearray)):
+        text_file = list(text_file)
+        for f in text_file:
+            if not isinstance(f, (str, bytes, os.PathLike)):
+                raise ValueError(f"Unsupported type for a path in 'text_file': {type(f)}")
         text_file = [os.fspath(f) for f in text_file]
     else:
         raise ValueError(f"Unsupported type for parameter 'text_file': {type(text_file)}")
@@ -1918,7 +1924,7 @@ def convert_sleuth_to_nimads_dict(
 
     Parameters
     ----------
-    text_file : :obj:`str`, :obj:`pathlib.Path`, or sequence of such
+    text_file : :obj:`str`, :obj:`pathlib.Path`, or iterable of such
         Path(s) to Sleuth text file(s).
     target : :obj:`str`, optional
         Target coordinate space. If None (default), uses the space
