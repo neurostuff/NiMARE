@@ -75,10 +75,10 @@ def macm_workflow(
     cres.save_maps(output_dir=output_dir, prefix=prefix)
     copyfile(dataset_file, os.path.join(output_dir, prefix + "input_dataset.json"))
 
-    with open(os.path.join(output_dir, prefix + "boilerplate.txt"), "w") as fo:
+    with open(os.path.join(output_dir, prefix + "boilerplate.txt"), "w", encoding="utf-8") as fo:
         fo.write(boilerplate)
 
-    with open(os.path.join(output_dir, prefix + "references.bib"), "w") as fo:
+    with open(os.path.join(output_dir, prefix + "references.bib"), "w", encoding="utf-8") as fo:
         fo.write(bibtex)
 
     LGR.info("Workflow completed.")

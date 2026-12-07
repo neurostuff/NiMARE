@@ -63,6 +63,8 @@ def test_cbma_workflow_smoke(
         assert isinstance(cres, nimare.results.MetaResult)
         assert op.isfile(op.join(tmpdir, "boilerplate.txt"))
         assert op.isfile(op.join(tmpdir, "references.bib"))
+        with open(op.join(tmpdir, "references.bib"), encoding="utf-8") as fo:
+            assert "Alexandre Pérez" in fo.read()
 
         for imgtype in cres.maps.keys():
             filename = f"{imgtype}.nii.gz"
