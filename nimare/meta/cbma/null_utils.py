@@ -52,12 +52,12 @@ def _compute_ale_summarystat(ma_values):
     """Compute ALE summary statistics from dense arrays or masked CSR matrices."""
     if sp_sparse.isspmatrix(ma_values):
         ma_values = ma_values.tocsr(copy=False)
-        log_sums = np.bincount(
+        ln_complement_sums = np.bincount(
             ma_values.indices,
             weights=np.log1p(-ma_values.data),
             minlength=ma_values.shape[1],
         )
-        stat_values = 1.0 - np.exp(log_sums)
+        stat_values = 1.0 - np.exp(ln_complement_sums)
         return stat_values.astype(DEFAULT_FLOAT_DTYPE, copy=False)
 
     if isinstance(ma_values, np.ndarray):
@@ -72,10 +72,10 @@ def _is_chunked_group(ma_values):
     return isinstance(ma_values, _ChunkedCSRGroup)
 
 
-def _accumulate_csr_log_sums(ma_values, log_sums):
-    """Accumulate ALE log-sums from a CSR matrix into an existing buffer."""
+def _accumulate_csr_ln_complement_sums(ma_values, ln_complement_sums):
+    """Add per-voxel sums of ln(1 - MA) to the existing buffer."""
     if ma_values.nnz:
-        log_sums += np.bincount(
+        ln_complement_sums += np.bincount(
             ma_values.indices,
             weights=np.log1p(-ma_values.data),
             minlength=ma_values.shape[1],

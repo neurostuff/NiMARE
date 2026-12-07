@@ -40,12 +40,12 @@ def _ale_stat_from_offsets(
 ):
     """One permutation's ALE statistic map, in a single pass.
 
-    ``log_sums`` accumulates ``log1p(-value)`` per voxel across studies, which is
+    ``ln_complement_sums`` accumulates ``log1p(-value)`` per voxel across studies, which is
     the same reduction the sparse path performs; ``stamp`` marks which voxels the
     current study has already touched, so the within-study maximum is taken in
     place instead of by sorting.
     """
-    log_sums = np.zeros(n_voxels, dtype=np.float64)
+    ln_complement_sums = np.zeros(n_voxels, dtype=np.float64)
     scratch = np.zeros(n_voxels, dtype=np.float32)
     stamp = np.zeros(n_voxels, dtype=np.int64)
     touched = np.empty(n_voxels, dtype=np.int64)
@@ -83,9 +83,9 @@ def _ale_stat_from_offsets(
                     scratch[col] = v
         for t in range(n_touch):
             col = touched[t]
-            log_sums[col] += np.log1p(-np.float64(scratch[col]))
+            ln_complement_sums[col] += np.log1p(-np.float64(scratch[col]))
 
-    return 1.0 - np.exp(log_sums)
+    return 1.0 - np.exp(ln_complement_sums)
 
 
 @dataclass(frozen=True)

@@ -771,14 +771,14 @@ class MKDAChi2(PairwiseCBMAEstimator):
 
         # One-way chi-square test for uniformity of activation in each group
         pAgF_chi2_vals = one_way(np.squeeze(n_selected_active_voxels), n_selected)
-        pAgF_nlogp_vals = chi2_to_nlogp(pAgF_chi2_vals, 1)
-        pAgF_p_vals = np.exp(pAgF_nlogp_vals)
+        pAgF_ln_p_vals = chi2_to_nlogp(pAgF_chi2_vals, 1)
+        pAgF_p_vals = np.exp(pAgF_ln_p_vals)
         pAgF_sign = np.sign(n_selected_active_voxels - np.mean(n_selected_active_voxels))
         pAgF_z = np.sqrt(pAgF_chi2_vals) * pAgF_sign
 
         pAgU_chi2_vals = one_way(np.squeeze(n_unselected_active_voxels), n_unselected)
-        pAgU_nlogp_vals = chi2_to_nlogp(pAgU_chi2_vals, 1)
-        pAgU_p_vals = np.exp(pAgU_nlogp_vals)
+        pAgU_ln_p_vals = chi2_to_nlogp(pAgU_chi2_vals, 1)
+        pAgU_p_vals = np.exp(pAgU_ln_p_vals)
         pAgU_sign = np.sign(n_unselected_active_voxels - np.mean(n_unselected_active_voxels))
         pAgU_z = np.sqrt(pAgU_chi2_vals) * pAgU_sign
 
@@ -793,8 +793,8 @@ class MKDAChi2(PairwiseCBMAEstimator):
 
         del n_selected_active_voxels, n_unselected_active_voxels
 
-        pFgA_nlogp_vals = chi2_to_nlogp(pFgA_chi2_vals, 1)
-        pFgA_p_vals = np.exp(pFgA_nlogp_vals)
+        pFgA_ln_p_vals = chi2_to_nlogp(pFgA_chi2_vals, 1)
+        pFgA_p_vals = np.exp(pFgA_ln_p_vals)
         pFgA_sign = np.sign(pAgF - pAgU).ravel()
         pFgA_z = np.sqrt(pFgA_chi2_vals) * pFgA_sign
 
@@ -812,12 +812,12 @@ class MKDAChi2(PairwiseCBMAEstimator):
             pFgA_z = pFgA_z.astype(DEFAULT_FLOAT_DTYPE, copy=False)
             pFgA_chi2_vals[~association_mask] = 0
             pFgA_p_vals[~association_mask] = 1
-            pFgA_nlogp_vals[~association_mask] = 0
+            pFgA_ln_p_vals[~association_mask] = 0
             pFgA_z[~association_mask] = 0
 
-        pAgF_logp = _nlogp_to_logp_values(pAgF_nlogp_vals, dtype=DEFAULT_FLOAT_DTYPE)
-        pAgU_logp = _nlogp_to_logp_values(pAgU_nlogp_vals, dtype=DEFAULT_FLOAT_DTYPE)
-        pFgA_logp = _nlogp_to_logp_values(pFgA_nlogp_vals, dtype=DEFAULT_FLOAT_DTYPE)
+        pAgF_logp = _nlogp_to_logp_values(pAgF_ln_p_vals, dtype=DEFAULT_FLOAT_DTYPE)
+        pAgU_logp = _nlogp_to_logp_values(pAgU_ln_p_vals, dtype=DEFAULT_FLOAT_DTYPE)
+        pFgA_logp = _nlogp_to_logp_values(pFgA_ln_p_vals, dtype=DEFAULT_FLOAT_DTYPE)
 
         del pAgF_sign, pAgU_sign, pFgA_sign
 
@@ -1532,18 +1532,18 @@ class MKDAChi2(PairwiseCBMAEstimator):
         for label in ("uniformity", "group2", "association"):
             # The p map while it holds a value, the logp map past its float32 floor.
             p_vals = result.get_map(f"p_desc-{label}", return_type="array")
-            nlogp = np.log(_clip_p_values(p_vals, dtype=np.float64))
+            ln_p = np.log(_clip_p_values(p_vals, dtype=np.float64))
             floored = p_vals <= _minimum_positive_float(p_vals.dtype)
             if floored.any():
-                logp_vals = result.get_map(f"logp_desc-{label}", return_type="array")
-                nlogp = np.where(floored, -np.log(10.0) * logp_vals, nlogp)
-            nlogp_FDR = nlogp_fdr(nlogp, method="bh")
+                neg_log10_p_vals = result.get_map(f"logp_desc-{label}", return_type="array")
+                ln_p = np.where(floored, -np.log(10.0) * neg_log10_p_vals, ln_p)
+            ln_p_FDR = nlogp_fdr(ln_p, method="bh")
             sign = np.sign(result.get_map(f"z_desc-{label}", return_type="array"))
             corrected[label] = (
                 # Floored the way MetaResult floors every other p map.
-                _clip_p_values(np.exp(nlogp_FDR), dtype=DEFAULT_FLOAT_DTYPE),
-                nlogp_to_z(nlogp_FDR, tail="two") * sign,
-                _nlogp_to_logp_values(nlogp_FDR, dtype=DEFAULT_FLOAT_DTYPE),
+                _clip_p_values(np.exp(ln_p_FDR), dtype=DEFAULT_FLOAT_DTYPE),
+                nlogp_to_z(ln_p_FDR, tail="two") * sign,
+                _nlogp_to_logp_values(ln_p_FDR, dtype=DEFAULT_FLOAT_DTYPE),
             )
 
         pAgF_p_FDR, pAgF_z_FDR, pAgF_logp_FDR = corrected["uniformity"]
