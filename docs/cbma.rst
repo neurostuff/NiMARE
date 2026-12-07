@@ -142,7 +142,7 @@ One example of a generic method is the "bonferroni" method for the FWECorrector.
 
 Estimator-specific methods are approaches that are implemented within the Estimator as class methods
 that are then called by the Corrector.
-These methods are generally designed specifically for neruoimaging, or event coordinate-based, data,
+These methods are generally designed specifically for neuroimaging, or even coordinate-based, data,
 and are thus generally preferable to generic methods.
 One such method is the Monte Carlo method (``method="montecarlo"``).
 
