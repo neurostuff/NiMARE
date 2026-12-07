@@ -6,6 +6,7 @@ import pytest
 from scipy.ndimage import center_of_mass
 
 from nimare.meta import kernel
+from nimare.meta.utils import get_ale_kernel
 from nimare.utils import get_masker, get_template, mm2vox
 
 
@@ -230,3 +231,57 @@ def test_MKDA_kernel_sum_across(testdata_cbma):
     assert (
         np.testing.assert_array_equal(summary_map, summary_sparse_ma_map.astype(np.int32)) is None
     )
+
+
+def _kernel_sd_mm(kernel_data, zooms):
+    """Measure the SD, in mm, of a sampled 3D Gaussian along each axis.
+
+    Along an axis through the center, a Gaussian with SD ``s`` mm falls from its peak ``k0``
+    to ``k1`` one voxel (``zoom`` mm) away with ``k0 / k1 = exp(zoom**2 / (2 * s**2))``.
+    """
+    center = tuple(np.array(kernel_data.shape) // 2)
+    sds = []
+    for axis, zoom in enumerate(zooms):
+        neighbor = list(center)
+        neighbor[axis] += 1
+        ratio = kernel_data[center] / kernel_data[tuple(neighbor)]
+        sds.append(zoom / np.sqrt(2 * np.log(ratio)))
+    return np.array(sds)
+
+
+@pytest.mark.parametrize(
+    "template_img",
+    [
+        pytest.param(get_template(space="mni152_1mm", mask="brain"), id="mni152_1mm"),
+        pytest.param(get_template(space="mni152_2mm", mask="brain"), id="mni152_2mm"),
+        pytest.param(nib.Nifti1Image(np.ones((5, 5, 5)), np.diag([3, 3, 3, 1])), id="3mm"),
+        pytest.param(nib.Nifti1Image(np.ones((5, 5, 5)), np.diag([3, 2, 2, 1])), id="3x2x2mm"),
+        pytest.param(nib.Nifti1Image(np.ones((5, 5, 5, 1)), np.diag([2, 2, 2, 1])), id="2mm_4d"),
+    ],
+)
+@pytest.mark.parametrize(
+    "kwargs, fwhm_mm",
+    [
+        pytest.param({"fwhm": 6}, 6, id="fwhm6"),
+        # GingerALE's MetaAnalysisTools.getFwhmBySubject (Eickhoff et al., 2009):
+        # FWHM = sqrt(pi * ln(2) * (5.7 ** 2 + 11.6 ** 2 / n)) mm.
+        pytest.param(
+            {"sample_size": 100},
+            np.sqrt(np.pi * np.log(2) * (5.7**2 + 11.6**2 / 100)),
+            id="n100",
+        ),
+    ],
+)
+def test_get_ale_kernel_sd_in_mm_is_independent_of_voxel_size(template_img, kwargs, fwhm_mm):
+    """The ALE kernel's SD should be FWHM / sqrt(8 ln 2) mm on every voxel grid.
+
+    Regression test for gh-1240: the SD was right only for 2 mm voxels.
+    """
+    zooms = template_img.header.get_zooms()[:3]
+    _, kernel_data = get_ale_kernel(template_img, **kwargs)
+
+    # A Gaussian's SD is its FWHM / (2 * sqrt(2 ln 2)) (GingerALE's MetaAnalysisTools.getSTD).
+    expected_sd_mm = fwhm_mm / np.sqrt(8 * np.log(2))
+    np.testing.assert_allclose(_kernel_sd_mm(kernel_data, zooms), expected_sd_mm, rtol=1e-6)
+    # Each of these kernels fits in the 31-voxel box, so cropping it must keep all its mass.
+    np.testing.assert_allclose(kernel_data.sum(), 1, rtol=1e-9)
