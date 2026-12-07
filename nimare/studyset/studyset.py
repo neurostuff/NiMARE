@@ -231,7 +231,11 @@ class Studyset:
 
     @property
     def metadata(self):
-        """One row per analysis, study metadata merged in."""
+        """One row per analysis, including inherited study details and custom metadata.
+
+        Bibliographic fields (year, DOI, PMID, PMCID, abstract) are included when supplied.
+        A study description is exported as ``study_description``, not assumed to be an abstract.
+        """
         return self._view.frame("metadata")
 
     @property

@@ -19,6 +19,7 @@ from scipy import sparse
 from nimare.dataset import Dataset
 from nimare.exceptions import InvalidStudysetError
 from nimare.extract.utils import _get_dataset_dir
+from nimare.studyset.columns import BIBLIOGRAPHIC_FIELDS
 from nimare.utils import _dict_to_coordinates, load_nimads, mni2tal, tal2mni
 
 LGR = logging.getLogger(__name__)
@@ -385,6 +386,12 @@ def convert_nimads_to_dataset(studyset, annotation=None):
             "name": f"{study_name}-{analysis_name}",
         }
         combined_metadata = analysis.get_metadata().copy()
+        if study.description is not None:
+            metadata["study_description"] = study.description
+        for field in BIBLIOGRAPHIC_FIELDS:
+            value = getattr(study, field)
+            if value is not None:
+                metadata[field] = value
         coordinate_metadata, coordinate_metadata_keys = _extract_coordinate_row_metadata(
             combined_metadata,
             n_points,

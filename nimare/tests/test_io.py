@@ -111,6 +111,7 @@ def test_convert_neurostore_json_to_parquet_and_load_all_annotations(tmp_path):
                         "id": "study-1",
                         "name": "Example study",
                         "description": "A study-level description.",
+                        "pmcid": "PMC123",
                         "authors": "A. Author",
                         "publication": "Example Journal",
                         "analyses": [
@@ -180,8 +181,11 @@ def test_convert_neurostore_json_to_parquet_and_load_all_annotations(tmp_path):
         "description",
         "authors",
         "publication",
+        "pmcid",
     ]
     assert len(studyset.studies) == 1
+    assert studyset.metadata["pmcid"].tolist() == ["PMC123"]
+    assert studyset.metadata["study_description"].tolist() == ["A study-level description."]
     assert studyset.studies[0].description == "A study-level description."
     analysis = studyset.studies[0].analyses[0]
     # `annotations` is keyed by annotation, since a studyset may carry several;
@@ -286,7 +290,8 @@ def test_load_neurostore_parquet_studyset_resource():
         "space",
         "kind",
     ]
-    assert studyset.metadata.shape == (8, 154)
+    assert studyset.metadata.shape == (8, 155)
+    assert "study_description" in studyset.metadata
     assert studyset.annotations_df.shape == (8, 502)
     assert pd.read_parquet(os.path.join(parquet_dir, "studies.parquet")).columns.tolist() == [
         "study_id",
@@ -367,6 +372,39 @@ def _one_analysis_studyset(study_metadata=None, analysis_metadata=None, annotati
             }
         ]
     return Studyset(document)
+
+
+def test_expanded_metadata_export(tmp_path):
+    """Study details follow their analyses in both flat metadata exports."""
+    document = _one_analysis_studyset(study_metadata={"diagnostic_criteria": "DSM-5"}).to_dict()
+    study = document["studies"][0]
+    details = {
+        "year": 2020,
+        "doi": "10.1234/example",
+        "pmid": "12345",
+        "pmcid": "PMC12345",
+        "abstract": "A study of attention.",
+    }
+    study.update(details)
+    second = copy.deepcopy(study["analyses"][0])
+    second.update(id="analysis-2", metadata={"diagnostic_criteria": "ICD-10"})
+    study["analyses"].append(second)
+    document["studies"].append(
+        {"id": "study-2", "analyses": [dict(second, id="analysis-3", metadata={})]}
+    )
+    studyset = Studyset(document)
+    studyset.to_parquet(tmp_path)
+    for metadata in (
+        studyset.metadata,
+        io.convert_nimads_to_dataset(studyset).metadata,
+        Studyset(tmp_path).metadata,
+    ):
+        rows = metadata.set_index("contrast_id")
+        for key, value in details.items():
+            assert rows.loc["analysis-1", key] == rows.loc["analysis-2", key] == value
+            assert pd.isna(rows.loc["analysis-3", key])
+        assert rows.loc["analysis-1", "diagnostic_criteria"] == "DSM-5"
+        assert rows.loc["analysis-2", "diagnostic_criteria"] == "ICD-10"
 
 
 def test_convert_nimads_to_dataset_single_sample_size():
