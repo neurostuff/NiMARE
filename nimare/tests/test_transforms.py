@@ -582,6 +582,49 @@ def test_images_to_coordinates_labels_generated_coordinates_nimare(
     assert sources == {i: "nimare" if i in generated else "original" for i in ids}
 
 
+@pytest.mark.parametrize(
+    "first,second,generated",
+    [
+        # The second fill skips pain_02, which now has the foci the first run extracted.
+        ({"merge_strategy": "fill"}, {"merge_strategy": "fill"}, {"pain_02.nidm-1"}),
+        (
+            {"merge_strategy": "replace"},
+            {"merge_strategy": "fill"},
+            {"pain_02.nidm-1", "pain_04.nidm-1"},
+        ),
+        (
+            {"merge_strategy": "fill"},
+            {"merge_strategy": "replace"},
+            {"pain_02.nidm-1", "pain_04.nidm-1"},
+        ),
+        # No peaks at z > 10, so replace keeps pain_02's extracted foci from the first run.
+        (
+            {"merge_strategy": "fill"},
+            {"merge_strategy": "replace", "z_threshold": 10.0},
+            {"pain_02.nidm-1"},
+        ),
+        (
+            {"merge_strategy": "demolish"},
+            {"merge_strategy": "demolish"},
+            {"pain_02.nidm-1", "pain_04.nidm-1"},
+        ),
+    ],
+)
+def test_images_to_coordinates_keeps_coordinate_source_on_a_second_run(
+    testdata_ibma, first, second, generated
+):
+    """A second run should keep the "nimare" label on foci an earlier run extracted."""
+    ids = ["pain_01.nidm-1", "pain_02.nidm-1", "pain_03.nidm-1", "pain_04.nidm-1"]
+    tst_dset = testdata_ibma.slice(ids)
+    tst_dset.images = tst_dset.images.query("id not in ['pain_01.nidm-1', 'pain_03.nidm-1']")
+    studyset = transforms.normalize_collection(tst_dset)
+
+    once = transforms.ImagesToCoordinates(**{"z_threshold": 1.9, **first}).transform(studyset)
+    twice = transforms.ImagesToCoordinates(**{"z_threshold": 1.9, **second}).transform(once)
+    sources = twice.metadata.set_index("id")["coordinate_source"].to_dict()
+    assert sources == {i: "nimare" if i in generated else "original" for i in ids}
+
+
 def test_images_to_coordinates_labels_coordinate_source_per_analysis(
     testdata_ibma_multiple_contrasts,
 ):

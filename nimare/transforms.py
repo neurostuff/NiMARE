@@ -639,8 +639,12 @@ class ImagesToCoordinates(NiMAREBase):
 
         # only the generated coordinates ('demolish')
         generated_df = _dict_to_coordinates(coordinates_dict, space)
+        # Analyses this run did not generate keep a label from an earlier run.
+        prior_source = metadata.get("coordinate_source", pd.Series(None, index=metadata.index))
         metadata["coordinate_source"] = np.where(
-            metadata["id"].isin(generated_df["id"]), "nimare", "original"
+            metadata["id"].isin(generated_df["id"]),
+            "nimare",
+            prior_source.where(prior_source.notna(), "original"),
         )
 
         if self.merge_strategy != "demolish":
