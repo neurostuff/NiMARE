@@ -65,6 +65,31 @@ def test_direct_sleuth_dict_accepts_paths(tmp_path, input_kind):
     assert io.convert_sleuth_to_nimads_dict(source) == io.convert_sleuth_to_nimads_dict(str(path))
 
 
+@pytest.mark.parametrize("input_kind", ["path", "tuple", "list"])
+def test_direct_sleuth_studyset_accepts_paths(tmp_path, input_kind):
+    """Read path-like Sleuth files into a Studyset, as the legacy path reads strings.
+
+    Regression test: on main, a pathlib.Path raised "Unsupported type for parameter 'text_file'".
+    """
+    path = tmp_path / "sleuth.txt"
+    path.write_text("//Reference=MNI\n//Study: task\n//Subjects=12\n1 2 3\n")
+    other = tmp_path / "other.txt"
+    other.write_text("//Reference=TAL\n//Study: control\n//Subjects=8\n4 5 6\n")
+    source = {"path": path, "tuple": (path, other), "list": [path, other]}[input_kind]
+    legacy_source = str(path) if input_kind == "path" else [str(path), str(other)]
+    expected = Studyset.from_dataset(io.convert_sleuth_to_dataset(legacy_source)).to_dict()
+    assert io.convert_sleuth_to_studyset(source).to_dict() == expected
+
+
+@pytest.mark.parametrize("as_studyset", [False, True])
+def test_direct_sleuth_rejects_unsupported_input_types(as_studyset):
+    """Raise a ValueError naming the type when text_file is neither a path nor a sequence."""
+    convert = io.convert_sleuth_to_studyset if as_studyset else io.convert_sleuth_to_nimads_dict
+    # Not an int: open() would read that file descriptor.
+    with pytest.raises(ValueError, match="Unsupported type for parameter 'text_file'.*float"):
+        convert(1.5)
+
+
 @pytest.mark.parametrize("as_studyset", [False, True])
 @pytest.mark.parametrize(
     "text",

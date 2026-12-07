@@ -1431,11 +1431,11 @@ def convert_sleuth_to_studyset(text_file, target="ale_2mm"):
     """Convert Sleuth output text file into a NiMARE Studyset.
 
     This is the Studyset-native companion to
-    :func:`convert_sleuth_to_dataset` and accepts the same arguments.
+    :func:`convert_sleuth_to_dataset`.
 
     Parameters
     ----------
-    text_file : :obj:`str` or :obj:`list` of :obj:`str`
+    text_file : :obj:`str`, :obj:`pathlib.Path`, or sequence of such
         Path to Sleuth-format text file.
         More than one text file may be provided.
     target : {'ale_2mm', 'mni152_2mm'} or None, optional
@@ -1458,7 +1458,11 @@ def convert_sleuth_to_studyset(text_file, target="ale_2mm"):
 
 def _sleuth_to_nimads(text_file, target, studyset_id, studyset_name):
     """Build a NIMADS payload from one or more Sleuth text files."""
-    if not isinstance(text_file, (str, list)):
+    if isinstance(text_file, (str, os.PathLike)):
+        text_file = os.fspath(text_file)
+    elif isinstance(text_file, Sequence):
+        text_file = [os.fspath(f) for f in text_file]
+    else:
         raise ValueError(f"Unsupported type for parameter 'text_file': {type(text_file)}")
     records = convert_sleuth_to_dict(text_file)
     coordinates = _dict_to_coordinates(records, space=target)
@@ -1933,13 +1937,6 @@ def convert_sleuth_to_nimads_dict(
     dict
         NIMADS Studyset dictionary.
     """
-    # The Dataset converters accept a str or a list of str; this one is documented to also
-    # take path-like objects and any sequence of them.
-    if isinstance(text_file, (str, os.PathLike)):
-        text_file = os.fspath(text_file)
-    else:
-        text_file = [os.fspath(f) for f in text_file]
-
     # Original behavior when target is specified
     # Normalize incoming target string to dataset template keys accepted by
     # Dataset (mni152_2mm or ale_2mm). Accept common variants including misspellings.
