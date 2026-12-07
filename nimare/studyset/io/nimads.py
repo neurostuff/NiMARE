@@ -412,6 +412,11 @@ def _resolve(value, basepath):
 
 
 def _jsonable(value):
+    """Return ``value`` as plain Python, copying containers so the store stays unshared."""
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_jsonable(v) for v in value]
     if isinstance(value, np.integer):
         return int(value)
     if isinstance(value, np.floating):
@@ -494,7 +499,7 @@ def _annotations_to_nimads(store, analysis_rows):
             for row, value in zip(rows, values):
                 if is_missing(value):
                     continue
-                per_row.setdefault(int(row), {})[label] = value
+                per_row.setdefault(int(row), {})[label] = _jsonable(value)
 
         notes = []
         for row in analysis_rows:
@@ -515,8 +520,8 @@ def _annotations_to_nimads(store, analysis_rows):
                 "id": ann_id,
                 "name": annotation.name,
                 "description": annotation.description,
-                "metadata": annotation.metadata,
-                "note_keys": annotation.note_key_types
+                "metadata": _jsonable(annotation.metadata),
+                "note_keys": _jsonable(annotation.note_key_types)
                 or {label: None for label in sorted(cs.keys())},
                 "notes": notes,
             }
