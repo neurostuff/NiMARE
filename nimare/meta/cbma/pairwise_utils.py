@@ -15,10 +15,10 @@ from nimare.meta.cbma.utils import require_masked_csr
 from nimare.utils import DEFAULT_FLOAT_DTYPE, _nlogp_to_logp_values
 
 
-def _accumulate_csr_log_sums(ma_values, log_sums):
-    """Accumulate ALE log-sums from a CSR matrix into an existing buffer."""
+def _accumulate_csr_ln_complement_sums(ma_values, ln_complement_sums):
+    """Add per-voxel sums of ln(1 - MA) to the existing buffer."""
     if ma_values.nnz:
-        log_sums += np.bincount(
+        ln_complement_sums += np.bincount(
             ma_values.indices,
             weights=np.log1p(-ma_values.data),
             minlength=ma_values.shape[1],
@@ -50,7 +50,7 @@ def _compute_partition_ale_summarystat(ma_maps1, ma_maps2, row_idx, n_grp1):
         )
 
     n_voxels = ma_maps1.shape[1]
-    log_sums = np.zeros(n_voxels, dtype=np.float64)
+    ln_complement_sums = np.zeros(n_voxels, dtype=np.float64)
 
     grp1_idx = row_idx[row_idx < n_grp1]
     if grp1_idx.size:
@@ -59,10 +59,10 @@ def _compute_partition_ale_summarystat(ma_maps1, ma_maps2, row_idx, n_grp1):
             for i_chunk in np.unique(chunk_ids):
                 local_idx = grp1_idx[chunk_ids == i_chunk] - ma_maps1.row_offsets[i_chunk]
                 grp1_maps = ma_maps1.chunks[i_chunk][local_idx, :]
-                _accumulate_csr_log_sums(grp1_maps, log_sums)
+                _accumulate_csr_ln_complement_sums(grp1_maps, ln_complement_sums)
         else:
             grp1_maps = require_masked_csr(ma_maps1, source="Group 1 MA maps")[grp1_idx, :]
-            _accumulate_csr_log_sums(grp1_maps, log_sums)
+            _accumulate_csr_ln_complement_sums(grp1_maps, ln_complement_sums)
 
     grp2_idx = row_idx[row_idx >= n_grp1] - n_grp1
     if grp2_idx.size:
@@ -71,12 +71,12 @@ def _compute_partition_ale_summarystat(ma_maps1, ma_maps2, row_idx, n_grp1):
             for i_chunk in np.unique(chunk_ids):
                 local_idx = grp2_idx[chunk_ids == i_chunk] - ma_maps2.row_offsets[i_chunk]
                 grp2_maps = ma_maps2.chunks[i_chunk][local_idx, :]
-                _accumulate_csr_log_sums(grp2_maps, log_sums)
+                _accumulate_csr_ln_complement_sums(grp2_maps, ln_complement_sums)
         else:
             grp2_maps = require_masked_csr(ma_maps2, source="Group 2 MA maps")[grp2_idx, :]
-            _accumulate_csr_log_sums(grp2_maps, log_sums)
+            _accumulate_csr_ln_complement_sums(grp2_maps, ln_complement_sums)
 
-    stat_values = 1.0 - np.exp(log_sums)
+    stat_values = 1.0 - np.exp(ln_complement_sums)
     return stat_values.astype(np.float64, copy=False)
 
 

@@ -2157,15 +2157,15 @@ class PermutedOLS(IBMAEstimator):
 
         t_map = result["t"].squeeze()
         dof = result["dof"]
-        # Everything reported comes off one nlogp, so the four maps cannot disagree.
-        nlogp_map = t_to_nlogp(t_map, dof, tail="two" if self.two_sided else "one")
+        # Everything reported comes off one ln(p) array, so the four maps cannot disagree.
+        ln_p_map = t_to_nlogp(t_map, dof, tail="two" if self.two_sided else "one")
         z_map = t_to_z(t_map, dof)
 
         return (
             t_map,
             z_map,
-            np.exp(nlogp_map),
-            _nlogp_to_logp_values(nlogp_map),
+            np.exp(ln_p_map),
+            _nlogp_to_logp_values(ln_p_map),
             np.full(n_voxels, dof, dtype=float),
         )
 
@@ -2260,13 +2260,13 @@ class PermutedOLS(IBMAEstimator):
         sign[sign == 0] = 1
         tail = "two" if self.two_sided else "one"
         z_map = p_to_z(p_map, tail=tail) * sign
-        nlogp_map = -np.log10(p_map)
+        neg_log10_p_map = -np.log10(p_map)
 
         self.null_distributions_ = {"values_level-voxel_corr-fwe_method-montecarlo": h0_max_z}
         maps = {
             "p_level-voxel": p_map,
             "z_level-voxel": z_map,
-            "logp_level-voxel": nlogp_map,
+            "logp_level-voxel": neg_log10_p_map,
         }
         description = (
             "Family-wise error rate correction was performed with a max-statistic null "

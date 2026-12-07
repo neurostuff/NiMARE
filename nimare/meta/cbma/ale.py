@@ -35,7 +35,7 @@ from nimare.meta.cbma.null_utils import (
     _update_ale_histogram,
 )
 from nimare.meta.cbma.pairwise_utils import (
-    _accumulate_csr_log_sums,
+    _accumulate_csr_ln_complement_sums,
     _ale_uncorrected_group_maps,
     _GroupMAEstimate,
     _PairwiseMAStore,
@@ -1182,7 +1182,7 @@ class ALESubtraction(PairwiseCBMAEstimator):
         temp_files = []
         chunked_maps = []
         row_offsets = [0]
-        log_sums = None
+        ln_complement_sums = None
         coordinates = self.inputs_[coords_key]
         start_idx = 0
 
@@ -1208,23 +1208,23 @@ class ALESubtraction(PairwiseCBMAEstimator):
         )
 
         for i_chunk, chunk_ma in enumerate(chain(initial_chunks, chunk_iter)):
-            if log_sums is None:
-                log_sums = np.zeros(chunk_ma.shape[1], dtype=np.float64)
+            if ln_complement_sums is None:
+                ln_complement_sums = np.zeros(chunk_ma.shape[1], dtype=np.float64)
 
-            _accumulate_csr_log_sums(chunk_ma, log_sums)
+            _accumulate_csr_ln_complement_sums(chunk_ma, ln_complement_sums)
             chunk_ma, chunk_files = _csr_to_memmap(chunk_ma, prefix=f"{prefix}{i_chunk:04d}")
             temp_files.extend(chunk_files)
             chunked_maps.append(chunk_ma)
             row_offsets.append(row_offsets[-1] + chunk_ma.shape[0])
 
-        if log_sums is None:
+        if ln_complement_sums is None:
             raise ValueError(f"No studies were available for {coords_key}.")
 
-        stat_values = (1.0 - np.exp(log_sums)).astype(DEFAULT_FLOAT_DTYPE, copy=False)
+        stat_values = (1.0 - np.exp(ln_complement_sums)).astype(DEFAULT_FLOAT_DTYPE, copy=False)
         ma_group = _ChunkedCSRGroup(
             chunks=chunked_maps,
             row_offsets=np.asarray(row_offsets, dtype=np.int64),
-            shape=(row_offsets[-1], log_sums.shape[0]),
+            shape=(row_offsets[-1], ln_complement_sums.shape[0]),
         )
         return ma_group, stat_values, temp_files
 

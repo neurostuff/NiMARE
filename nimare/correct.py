@@ -167,8 +167,8 @@ class Corrector(NiMAREBase):
             return "z", "logp"
         return rm.replace("p_", "z_"), rm.replace("p_", "logp_")
 
-    def _uncorrected_nlogp(self, result, rm):
-        """Return the ``nlogp`` values to correct.
+    def _uncorrected_ln_p(self, result, rm):
+        """Return the natural log p-values (ln(p)) to correct.
 
         Taken from the ``p`` map while it holds one, and from the ``logp`` map past its
         floor. Neither alone will do: ``p`` is stored as a float32 and bottoms out at 1e-45,
@@ -177,27 +177,27 @@ class Corrector(NiMAREBase):
         float32 p does, which would cost a digit everywhere else.
         """
         p = np.asarray(result.maps[rm])
-        nlogp = np.log(_clip_p_values(p, dtype=np.float64))
+        ln_p = np.log(_clip_p_values(p, dtype=np.float64))
 
         logp_map_name = self._secondary_map_names(rm)[1]
         if logp_map_name in result.maps:
             floored = p <= _minimum_positive_float(p.dtype)
             if floored.any():
-                logp = np.asarray(result.maps[logp_map_name], dtype=np.float64)
-                nlogp = np.where(floored, -np.log(10.0) * logp, nlogp)
+                neg_log10_p = np.asarray(result.maps[logp_map_name], dtype=np.float64)
+                ln_p = np.where(floored, -np.log(10.0) * neg_log10_p, ln_p)
 
-        return nlogp
+        return ln_p
 
-    def _generate_secondary_maps(self, result, corr_maps, rm, nlogp):
+    def _generate_secondary_maps(self, result, corr_maps, rm, ln_p):
         """Generate corrected version of z and logp maps if they exist."""
         corr_maps[rm] = _clip_p_values(corr_maps[rm], dtype=DEFAULT_FLOAT_DTYPE, copy=False)
 
         z_map_name, logp_map_name = self._secondary_map_names(rm)
         if z_map_name in result.maps:
-            corr_maps[z_map_name] = nlogp_to_z(nlogp) * np.sign(result.maps[z_map_name])
+            corr_maps[z_map_name] = nlogp_to_z(ln_p) * np.sign(result.maps[z_map_name])
 
         if logp_map_name in result.maps:
-            corr_maps[logp_map_name] = _nlogp_to_logp_values(nlogp, dtype=DEFAULT_FLOAT_DTYPE)
+            corr_maps[logp_map_name] = _nlogp_to_logp_values(ln_p, dtype=DEFAULT_FLOAT_DTYPE)
 
         return corr_maps
 
@@ -338,22 +338,22 @@ class Corrector(NiMAREBase):
         # Create a dictionary of the corrected results
         corr_maps = {}
         for rm in self._required_maps:
-            nlogp = self._uncorrected_nlogp(result, rm)
+            ln_p = self._uncorrected_ln_p(result, rm)
 
             # Find NaNs in the p value map, and mask them out. Prefilled with NaN, since
             # nothing is written back at those positions.
-            nonnan_mask = ~np.isnan(nlogp)
-            nlogp_corr = np.full_like(nlogp, np.nan)
+            nonnan_mask = ~np.isnan(ln_p)
+            ln_p_corr = np.full_like(ln_p, np.nan)
 
             # Call the correction method
-            nlogp_corr_no_nans, tables, description = getattr(self, method)(nlogp[nonnan_mask])
+            ln_p_corr_no_nans, tables, description = getattr(self, method)(ln_p[nonnan_mask])
 
             # Unmask the corrected p values based on the NaN mask
-            nlogp_corr[nonnan_mask] = nlogp_corr_no_nans
+            ln_p_corr[nonnan_mask] = ln_p_corr_no_nans
 
             # Create a dictionary of the corrected results
-            corr_maps[rm] = np.exp(nlogp_corr)
-            self._generate_secondary_maps(result, corr_maps, rm, nlogp_corr)
+            corr_maps[rm] = np.exp(ln_p_corr)
+            self._generate_secondary_maps(result, corr_maps, rm, ln_p_corr)
 
         return corr_maps, tables, description
 
@@ -422,12 +422,12 @@ class FWECorrector(Corrector):
         Parameters
         ----------
         nlogp : :obj:`numpy.ndarray`
-            A 1D array of ``nlogp`` values.
+            A 1D array of natural log p-values (ln(p)).
 
         Returns
         -------
         nlogp_corr : :obj:`numpy.ndarray`
-            A 1D array of adjusted ``nlogp`` values.
+            A 1D array of adjusted natural log p-values (ln(p)).
         tables : :obj:`dict`
             A dictionary of DataFrames with summary information from the correction.
             This correction method does not produce any tables, so it will be an empty dict.
@@ -513,12 +513,12 @@ class FDRCorrector(Corrector):
         Parameters
         ----------
         nlogp : :obj:`numpy.ndarray`
-            A 1D array of ``nlogp`` values.
+            A 1D array of natural log p-values (ln(p)).
 
         Returns
         -------
         nlogp_corr : :obj:`numpy.ndarray`
-            A 1D array of adjusted ``nlogp`` values.
+            A 1D array of adjusted natural log p-values (ln(p)).
         tables : :obj:`dict`
             A dictionary of DataFrames with summary information from the correction.
             This correction method does not produce any tables, so it will be an empty dict.
@@ -554,12 +554,12 @@ class FDRCorrector(Corrector):
         Parameters
         ----------
         nlogp : :obj:`numpy.ndarray`
-            A 1D array of ``nlogp`` values.
+            A 1D array of natural log p-values (ln(p)).
 
         Returns
         -------
         nlogp_corr : :obj:`numpy.ndarray`
-            A 1D array of adjusted ``nlogp`` values.
+            A 1D array of adjusted natural log p-values (ln(p)).
         tables : :obj:`dict`
             A dictionary of DataFrames with summary information from the correction.
             This correction method does not produce any tables, so it will be an empty dict.
