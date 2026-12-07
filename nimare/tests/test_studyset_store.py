@@ -117,26 +117,40 @@ def _mutate_containers(value):
         for item in value:
             _mutate_containers(item)
         value.append("__mutated__")
+    elif isinstance(value, tuple):
+        for item in value:
+            _mutate_containers(item)
 
 
 def test_editing_an_export_leaves_the_studyset_unchanged(store):
     """Check that editing ``to_dict()`` output never edits the studyset it came from.
 
     Regression test: on ``main`` the exported annotation shared its ``note_keys`` and
-    ``metadata`` dicts, and analyses their list-valued metadata, with the store.
+    ``metadata`` dicts, and analyses their list-valued metadata, with the store. Dicts
+    nested in a tuple or an object array are covered too.
     """
     rows = range(store.n_analyses)
     studyset = Studyset(store).with_annotation_payload(
         {
             "id": "ann",
             "name": "ann",
-            "metadata": {"source": "manual", "raters": [{"name": "a"}, {"name": "b"}]},
-            "note_keys": {"group": "string", "tags": None},
+            "metadata": {
+                "source": "manual",
+                "raters": [{"name": "a"}, {"name": "b"}],
+                "pair": ({"name": "a"},),
+                "array": np.array([{"name": "a"}], dtype=object),
+            },
+            "note_keys": {"group": "string", "tags": None, "pair": None, "array": None},
             "notes": [
                 {
                     "study": store.study_key[store.study_idx[row]],
                     "analysis": store.analysis_key[row],
-                    "note": {"group": "g", "tags": ["x", "y"]},
+                    "note": {
+                        "group": "g",
+                        "tags": ["x", "y"],
+                        "pair": ({"k": 1},),
+                        "array": np.array([{"k": 1}], dtype=object),
+                    },
                 }
                 for row in rows
             ],

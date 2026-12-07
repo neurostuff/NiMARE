@@ -417,6 +417,8 @@ def _jsonable(value):
         return {k: _jsonable(v) for k, v in value.items()}
     if isinstance(value, list):
         return [_jsonable(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(_jsonable(v) for v in value)
     if isinstance(value, np.integer):
         return int(value)
     if isinstance(value, np.floating):
@@ -424,7 +426,8 @@ def _jsonable(value):
     if isinstance(value, np.bool_):
         return bool(value)
     if isinstance(value, np.ndarray):
-        return value.tolist()
+        # ``tolist`` leaves the elements of an object array as they are.
+        return _jsonable(value.tolist()) if value.dtype == object else value.tolist()
     return value
 
 
