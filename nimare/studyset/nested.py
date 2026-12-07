@@ -104,6 +104,16 @@ class Study(_Row):
         return self._attr("pmid")
 
     @property
+    def pmcid(self):
+        """Return this study's PubMed Central id."""
+        return self._attr("pmcid")
+
+    @property
+    def abstract(self):
+        """Return this study's abstract."""
+        return self._attr("abstract")
+
+    @property
     def year(self):
         """Return this study's publication year."""
         return self._attr("year")

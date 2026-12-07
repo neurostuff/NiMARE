@@ -15,7 +15,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from nimare.studyset.columns import ID_COLS, LabelNamer
+from nimare.studyset.columns import BIBLIOGRAPHIC_FIELDS, ID_COLS, LabelNamer
 
 __all__ = ["annotations", "coordinates", "image_rows", "images", "metadata", "texts"]
 
@@ -195,6 +195,13 @@ def metadata(view):
     cols["name"] = np.array(
         [f"{a}-{b}" for a, b in zip(study_names, analysis_names)], dtype=object
     )
+    for field in BIBLIOGRAPHIC_FIELDS:
+        values = store.study_attrs.dense.get(field)
+        if values is not None and pd.notna(values[present]).any():
+            cols[field] = values[study_rows]
+    descriptions = store.study_attrs.dense.get("description")
+    if descriptions is not None and pd.notna(descriptions[present]).any():
+        cols["study_description"] = descriptions[study_rows]
 
     # A study-level field counts as present only if a study with selected
     # analyses declares it, matching a table built from analysis rows.
@@ -212,6 +219,10 @@ def metadata(view):
             if not has_value and not (any_declared and len(idx) == 0):
                 continue
             per_study = store.study_metadata.get(name, sel=present)
+            if name in BIBLIOGRAPHIC_FIELDS and name in cols:
+                per_study = np.where(
+                    pd.notna(per_study), per_study, store.study_attrs.dense[name][present]
+                )
             cols[name] = per_study[np.searchsorted(present, study_rows)]
 
     for name in sorted(store.metadata.keys()):

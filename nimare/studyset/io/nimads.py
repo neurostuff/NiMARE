@@ -17,7 +17,13 @@ import os
 
 import numpy as np
 
-from nimare.studyset.columns import AnnotationSet, ColumnStore, Dict8, is_missing
+from nimare.studyset.columns import (
+    BIBLIOGRAPHIC_FIELDS,
+    AnnotationSet,
+    ColumnStore,
+    Dict8,
+    is_missing,
+)
 from nimare.studyset.layout import canonicalize, note_row_resolver, offsets_from_parents
 from nimare.studyset.store import StudysetStore, freeze
 
@@ -25,10 +31,8 @@ __all__ = ["from_nimads", "to_nimads_dict", "write_nimads"]
 
 _STUDY_ATTRS = (
     "name",
-    "doi",
-    "pmid",
+    *BIBLIOGRAPHIC_FIELDS,
     "authors",
-    "year",
     "publication",
     "description",
 )

@@ -26,6 +26,7 @@ import numpy as np
 
 __all__ = [
     "AnnotationSet",
+    "BIBLIOGRAPHIC_FIELDS",
     "ColumnStore",
     "Dict8",
     "ID_COLS",
@@ -118,6 +119,7 @@ class LabelNamer:
 
 #: The three identifier columns every compatibility frame carries.
 ID_COLS = ("id", "study_id", "contrast_id")
+BIBLIOGRAPHIC_FIELDS = ("year", "doi", "pmid", "pmcid", "abstract")
 
 
 def is_missing(value):

@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from nimare.studyset.columns import (
+    BIBLIOGRAPHIC_FIELDS,
     ID_COLS,
     AnnotationSet,
     ColumnStore,
@@ -300,19 +301,22 @@ def _metadata_table(store, view):
         cols[name] = store.metadata.get(name)
     if store.study_metadata is not None:
         for name in sorted(store.study_metadata.keys()):
-            if name in cols:
-                continue
             per_study = store.study_metadata.get(name)
-            cols[name] = per_study[store.study_idx]
+            inherited = per_study[store.study_idx]
+            if name in cols and name not in ID_COLS:
+                cols[name] = np.where(pd.notna(cols[name]), cols[name], inherited)
+            elif name not in cols:
+                cols[name] = inherited
     return pd.DataFrame(cols, copy=False)
 
 
 def _studies_table(store):
 
     cols = {"study_id": store.study_key.astype(str)}
-    for name in ("name", "description", "authors", "publication"):
-        if name in store.study_attrs.dense:
-            cols[name] = store.study_attrs.dense[name].astype(object)
+    for name in ("name", "description", "authors", "publication", *BIBLIOGRAPHIC_FIELDS):
+        values = store.study_attrs.dense.get(name)
+        if values is not None and (name not in BIBLIOGRAPHIC_FIELDS or pd.notna(values).any()):
+            cols[name] = values.astype(object)
     return pd.DataFrame(cols)
 
 
