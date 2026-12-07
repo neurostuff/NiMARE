@@ -1921,8 +1921,10 @@ def convert_sleuth_to_nimads_dict(
         specified in the Sleuth file's //Reference= tag without conversion.
         Accepts common dataset targets (e.g., "ale_2mm", "mni152_2mm") or
         user-friendly strings like "MNI", "TAL", or variants such as
-        "Talairach". These are normalized to a Dataset-supported template
-        string internally. Default is None.
+        "Talairach". MNI and ALE targets return foci in MNI space, with
+        Talairach foci transformed by :func:`~nimare.utils.tal2mni`.
+        Talairach targets return foci in Talairach space, with MNI foci
+        transformed by :func:`~nimare.utils.mni2tal`. Default is None.
     studyset_id : :obj:`str`, optional
         Identifier for the resulting Studyset. Default is 'nimads_from_sleuth'.
     studyset_name : :obj:`str`, optional
@@ -1940,19 +1942,14 @@ def convert_sleuth_to_nimads_dict(
     else:
         text_file = [os.fspath(f) for f in text_file]
 
-    # Original behavior when target is specified
-    # Normalize incoming target string to dataset template keys accepted by
-    # Dataset (mni152_2mm or ale_2mm). Accept common variants including misspellings.
+    # Normalize the target to a space _dict_to_coordinates accepts, including misspellings.
     try:
         tgt_str = str(target).lower()
     except Exception:
         tgt_str = "mni"
 
-    # Map common/variant user inputs to Dataset-supported template keys.
     if "tal" in tgt_str:
-        # Represent Talairach-like Sleuth targets using the MNI template
-        # when converting Sleuth -> Dataset (Dataset expects 'mni152_2mm' or 'ale_2mm').
-        ds_target = "mni152_2mm"
+        ds_target = "TAL"
     elif "ale" in tgt_str:
         ds_target = "ale_2mm"
     elif "mni" in tgt_str:
