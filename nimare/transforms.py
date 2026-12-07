@@ -624,19 +624,16 @@ class ImagesToCoordinates(NiMAREBase):
                 # keep main peaks while removing subpeaks
                 clusters = clusters[clusters["Cluster ID"].apply(lambda x: isinstance(x, int))]
 
-            coordinates_dict[row["study_id"]] = {
-                "contrasts": {
-                    row["contrast_id"]: {
-                        "coords": {
-                            "space": coordinate_space,
-                            "x": list(clusters["X"]),
-                            "y": list(clusters["Y"]),
-                            "z": list(clusters["Z"]),
-                            "z_stat": list(clusters["Peak Stat"]),
-                        },
-                        "metadata": {"coordinate_source": "nimare"},
-                    }
-                }
+            study = coordinates_dict.setdefault(row["study_id"], {"contrasts": {}})
+            study["contrasts"][row["contrast_id"]] = {
+                "coords": {
+                    "space": coordinate_space,
+                    "x": list(clusters["X"]),
+                    "y": list(clusters["Y"]),
+                    "z": list(clusters["Z"]),
+                    "z_stat": list(clusters["Peak Stat"]),
+                },
+                "metadata": {"coordinate_source": "nimare"},
             }
 
         # only the generated coordinates ('demolish')

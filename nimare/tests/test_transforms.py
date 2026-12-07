@@ -553,6 +553,27 @@ def test_images_to_coordinates_sliced_and_reordered_studyset(testdata_ibma):
     assert sliced_sources["pain_03.nidm-1"] == "original"
 
 
+def test_images_to_coordinates_keeps_every_contrast_of_a_study(testdata_ibma_multiple_contrasts):
+    """Each contrast of a study should get its own peaks, as when transformed alone.
+
+    Regression test for gh-1228: on main only the study's last contrast kept its peaks.
+    """
+    # pain.nidm-04, -05 and -06 are three contrasts of one study, each with suprathreshold peaks.
+    ids = ["pain.nidm-04", "pain.nidm-05", "pain.nidm-06"]
+    studyset = transforms.normalize_collection(testdata_ibma_multiple_contrasts).slice(ids)
+    transformer = transforms.ImagesToCoordinates(merge_strategy="demolish")
+
+    together = transformer.transform(studyset).coordinates
+    assert sorted(together["id"].unique()) == ids
+    for analysis_id in ids:
+        alone = transformer.transform(studyset.slice([analysis_id])).coordinates
+        assert len(alone) > 0
+        np.testing.assert_array_equal(
+            together.query("id == @analysis_id")[["x", "y", "z", "z_stat"]].to_numpy(),
+            alone[["x", "y", "z", "z_stat"]].to_numpy(),
+        )
+
+
 @pytest.mark.parametrize(
     "z,tail,expected_p",
     [
