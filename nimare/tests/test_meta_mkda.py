@@ -209,12 +209,7 @@ def test_MKDAChi2_fwe_null_method_default_and_label_permutation(testdata_cbma):
 
 
 def test_MKDAChi2_random_foci_null_uses_the_drawn_foci(monkeypatch):
-    """Random-foci permutations should build MA maps from the drawn foci.
-
-    Regression test for gh-1210: the drawn coordinates were written to x, y, z only, so the
-    kernel rebuilt the observed foci from the existing i, j, k columns and every null maximum
-    equalled the observed maximum.
-    """
+    """Random-foci permutations should build MA maps from the drawn foci."""
     _, dset1 = create_coordinate_dataset(foci=3, sample_size=(20, 30), n_studies=12, seed=1)
     _, dset2 = create_coordinate_dataset(foci=3, sample_size=(20, 30), n_studies=12, seed=2)
     meta = MKDAChi2(fwe_null_method="random-foci", random_state=0)
