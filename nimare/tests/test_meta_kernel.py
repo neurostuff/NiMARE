@@ -6,6 +6,7 @@ import pytest
 from scipy.ndimage import center_of_mass
 
 from nimare.meta import kernel
+from nimare.meta.utils import get_ale_kernel
 from nimare.utils import get_masker, get_template, mm2vox
 
 
@@ -230,3 +231,33 @@ def test_MKDA_kernel_sum_across(testdata_cbma):
     assert (
         np.testing.assert_array_equal(summary_map, summary_sparse_ma_map.astype(np.int32)) is None
     )
+
+
+@pytest.mark.parametrize(
+    "kwargs, fwhm_mm",
+    [
+        # GingerALE's MetaAnalysisTools.getFwhmBySubject (Eickhoff et al., 2009):
+        # FWHM = sqrt(pi * ln(2) * (5.7 ** 2 + 11.6 ** 2 / n)) mm; 19.07 mm for n = 1.
+        pytest.param({"sample_size": 1}, np.sqrt(np.pi * np.log(2) * (5.7**2 + 11.6**2)), id="n1"),
+        pytest.param({"fwhm": 20}, 20, id="fwhm20"),
+        pytest.param({"fwhm": 30}, 30, id="fwhm30"),
+        pytest.param({"fwhm": 60}, 60, id="fwhm60"),
+    ],
+)
+def test_get_ale_kernel_keeps_wide_kernels_whole(kwargs, fwhm_mm):
+    """A wide ALE kernel on the 2 mm template should keep all its mass and its SD.
+
+    Regression test for gh-1243: the kernel was cut off at 31 voxels per side.
+    """
+    template_img = get_template(space="mni152_2mm", mask="brain")
+    zoom = template_img.header.get_zooms()[0]
+    _, kernel_data = get_ale_kernel(template_img, **kwargs)
+
+    # A sampled Gaussian built by smoothing a unit impulse sums to 1.
+    np.testing.assert_allclose(kernel_data.sum(), 1, rtol=1e-9)
+
+    marginal = kernel_data.sum(axis=(1, 2))
+    dist_mm = (np.arange(marginal.size) - marginal.size // 2) * zoom
+    sd_mm = np.sqrt(np.sum(marginal * dist_mm**2) / marginal.sum())
+    # SD = FWHM / sqrt(8 ln 2); cutting the Gaussian at 4 SD lowers it by about 0.06%.
+    np.testing.assert_allclose(sd_mm, fwhm_mm / np.sqrt(8 * np.log(2)), rtol=1.5e-3)
