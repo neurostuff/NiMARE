@@ -11,6 +11,7 @@ import nimare
 from nimare.correct import FDRCorrector, FWECorrector
 from nimare.generate import create_coordinate_dataset
 from nimare.meta import KDA, MKDAChi2, MKDADensity, MKDAKernel
+from nimare.utils import mm2vox
 
 
 def test_KDA_approximate_null_is_scale_invariant(testdata_cbma):
@@ -207,7 +208,7 @@ def test_MKDAChi2_fwe_null_method_default_and_label_permutation(testdata_cbma):
     )
 
 
-def test_MKDAChi2_random_foci_null_uses_the_drawn_foci():
+def test_MKDAChi2_random_foci_null_uses_the_drawn_foci(monkeypatch):
     """Random-foci permutations should build MA maps from the drawn foci.
 
     Regression test for gh-1210: the drawn coordinates were written to x, y, z only, so the
@@ -218,14 +219,38 @@ def test_MKDAChi2_random_foci_null_uses_the_drawn_foci():
     _, dset2 = create_coordinate_dataset(foci=3, sample_size=(20, 30), n_studies=12, seed=2)
     meta = MKDAChi2(fwe_null_method="random-foci", random_state=0)
     results = meta.fit(dset1, dset2)
+
+    # Record the foci drawn for each permutation and the voxels the kernel receives.
+    drawn, kernel_ijk = [], []
+    original_permutation = MKDAChi2._run_fwe_permutation
+    kernel_class = type(meta.kernel_transformer)
+    original_transform = kernel_class.transform
+
+    def _record_permutation(self, iter_xyz1, iter_xyz2, *args, **kwargs):
+        drawn.append(np.squeeze(iter_xyz1, axis=1))
+        drawn.append(np.squeeze(iter_xyz2, axis=1))
+        return original_permutation(self, iter_xyz1, iter_xyz2, *args, **kwargs)
+
+    def _record_transform(self, dataset, *args, **kwargs):
+        kernel_ijk.append(dataset[["i", "j", "k"]].to_numpy())
+        return original_transform(self, dataset, *args, **kwargs)
+
+    monkeypatch.setattr(MKDAChi2, "_run_fwe_permutation", _record_permutation)
+    monkeypatch.setattr(kernel_class, "transform", _record_transform)
     corr = FWECorrector(method="montecarlo", n_iters=3, n_cores=1)
     corr_results = corr.transform(results)
+
+    affine = meta.masker.mask_img.affine
+    assert len(drawn) == len(kernel_ijk) == 6
+    for xyz, ijk in zip(drawn, kernel_ijk):
+        np.testing.assert_array_equal(ijk, mm2vox(xyz, affine))
 
     observed_max = results.get_map("chi2_desc-association", return_type="array").max()
     null_max = corr_results.estimator.null_distributions_[
         "values_desc-pFgA_level-voxel_corr-fwe_method-montecarlo"
     ]
     assert np.all(null_max < observed_max)
+    assert np.unique(null_max).size > 1
 
 
 def test_MKDAChi2_invalid_fwe_null_method():
