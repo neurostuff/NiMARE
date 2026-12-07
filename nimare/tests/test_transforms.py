@@ -554,6 +554,48 @@ def test_images_to_coordinates_sliced_and_reordered_studyset(testdata_ibma):
 
 
 @pytest.mark.parametrize(
+    "merge_strategy,generated",
+    [
+        ("fill", {"pain_02.nidm-1"}),
+        ("replace", {"pain_02.nidm-1", "pain_04.nidm-1"}),
+        ("demolish", {"pain_02.nidm-1", "pain_04.nidm-1"}),
+    ],
+)
+def test_images_to_coordinates_labels_generated_coordinates_nimare(
+    testdata_ibma, merge_strategy, generated
+):
+    """Analyses given extracted peaks should have coordinate_source "nimare", others "original".
+
+    Regression test for gh-1232: on main no analysis was labelled "nimare".
+    """
+    # pain_01: no image, no foci; pain_02: image only; pain_03: foci only; pain_04: both.
+    # pain_02 and pain_04 have clusters at z > 1.9; fill only processes pain_02.
+    ids = ["pain_01.nidm-1", "pain_02.nidm-1", "pain_03.nidm-1", "pain_04.nidm-1"]
+    tst_dset = testdata_ibma.slice(ids)
+    tst_dset.images = tst_dset.images.query("id not in ['pain_01.nidm-1', 'pain_03.nidm-1']")
+    studyset = transforms.normalize_collection(tst_dset)
+
+    out = transforms.ImagesToCoordinates(z_threshold=1.9, merge_strategy=merge_strategy).transform(
+        studyset
+    )
+    sources = out.metadata.set_index("id")["coordinate_source"].to_dict()
+    assert sources == {i: "nimare" if i in generated else "original" for i in ids}
+
+
+def test_images_to_coordinates_labels_coordinate_source_per_analysis(
+    testdata_ibma_multiple_contrasts,
+):
+    """coordinate_source should follow each analysis, not its study."""
+    # Two contrasts of study pain.nidm: -03 has no cluster at z > 3.1, -10 has six peaks.
+    ids = ["pain.nidm-03", "pain.nidm-10"]
+    studyset = transforms.normalize_collection(testdata_ibma_multiple_contrasts).slice(ids)
+
+    out = transforms.ImagesToCoordinates(merge_strategy="demolish").transform(studyset)
+    sources = out.metadata.set_index("id")["coordinate_source"].to_dict()
+    assert sources == {"pain.nidm-03": "original", "pain.nidm-10": "nimare"}
+
+
+@pytest.mark.parametrize(
     "z,tail,expected_p",
     [
         (0.0, "two", 1.0),
