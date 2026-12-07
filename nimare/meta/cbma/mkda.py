@@ -597,6 +597,21 @@ class MKDAChi2(PairwiseCBMAEstimator):
     prior : float, default=0.5
         Uniform prior probability of each feature being active in a map in
         the absence of evidence from the map. Default: 0.5
+    fwe_null_method : {"label-permutation", "random-foci"}, optional
+        Method used to build the null distributions for
+        :meth:`~nimare.meta.cbma.mkda.MKDAChi2.correct_fwe_montecarlo`.
+        Has no effect on :meth:`~nimare.meta.cbma.mkda.MKDAChi2.correct_fdr_indep`.
+        Default is "label-permutation".
+
+        ``"label-permutation"`` pools the per-study MA maps from both groups and, in each
+        permutation, randomly reassigns the studies to the two groups, keeping the group sizes.
+
+        ``"random-foci"`` replaces every focus in both groups with a voxel drawn at random from
+        the ``mask_coverage`` voxels (a keyword argument, see
+        :class:`~nimare.meta.cbma.base.CBMAEstimator`) in each permutation, keeping the number
+        of foci per study.
+
+        .. versionadded:: 0.17.0
     memory : instance of :class:`joblib.Memory`, :obj:`str`, or :class:`pathlib.Path`
         Used to cache the output of a function. By default, no caching is done.
         If a :obj:`str` is given, it is the path to the caching directory.
