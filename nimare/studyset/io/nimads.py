@@ -412,6 +412,13 @@ def _resolve(value, basepath):
 
 
 def _jsonable(value):
+    """Return ``value`` as plain Python, with every container copied."""
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(_jsonable(v) for v in value)
     if isinstance(value, np.integer):
         return int(value)
     if isinstance(value, np.floating):
@@ -419,7 +426,8 @@ def _jsonable(value):
     if isinstance(value, np.bool_):
         return bool(value)
     if isinstance(value, np.ndarray):
-        return value.tolist()
+        # ``tolist`` leaves the elements of an object array as they are.
+        return _jsonable(value.tolist()) if value.dtype == object else value.tolist()
     return value
 
 
@@ -494,7 +502,7 @@ def _annotations_to_nimads(store, analysis_rows):
             for row, value in zip(rows, values):
                 if is_missing(value):
                     continue
-                per_row.setdefault(int(row), {})[label] = value
+                per_row.setdefault(int(row), {})[label] = _jsonable(value)
 
         notes = []
         for row in analysis_rows:
@@ -515,8 +523,8 @@ def _annotations_to_nimads(store, analysis_rows):
                 "id": ann_id,
                 "name": annotation.name,
                 "description": annotation.description,
-                "metadata": annotation.metadata,
-                "note_keys": annotation.note_key_types
+                "metadata": _jsonable(annotation.metadata),
+                "note_keys": _jsonable(annotation.note_key_types)
                 or {label: None for label in sorted(cs.keys())},
                 "notes": notes,
             }

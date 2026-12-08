@@ -107,6 +107,57 @@ def test_nimads_round_trip_is_lossless(store):
     assert np.array_equal(store.analysis_full_key[order_a], back.analysis_full_key[order_b])
 
 
+def _mutate_containers(value):
+    """Add an entry to every dict and list nested in ``value``, in place."""
+    if isinstance(value, dict):
+        for item in list(value.values()):
+            _mutate_containers(item)
+        value["__mutated__"] = True
+    elif isinstance(value, list):
+        for item in value:
+            _mutate_containers(item)
+        value.append("__mutated__")
+    elif isinstance(value, tuple):
+        for item in value:
+            _mutate_containers(item)
+
+
+def test_editing_an_export_leaves_the_studyset_unchanged(store):
+    """Editing ``to_dict()`` output, at any nesting depth, should not edit the studyset."""
+    rows = range(store.n_analyses)
+    studyset = Studyset(store).with_annotation_payload(
+        {
+            "id": "ann",
+            "name": "ann",
+            "metadata": {
+                "source": "manual",
+                "raters": [{"name": "a"}, {"name": "b"}],
+                "pair": ({"name": "a"},),
+                "array": np.array([{"name": "a"}], dtype=object),
+            },
+            "note_keys": {"group": "string", "tags": None, "pair": None, "array": None},
+            "notes": [
+                {
+                    "study": store.study_key[store.study_idx[row]],
+                    "analysis": store.analysis_key[row],
+                    "note": {
+                        "group": "g",
+                        "tags": ["x", "y"],
+                        "pair": ({"k": 1},),
+                        "array": np.array([{"k": 1}], dtype=object),
+                    },
+                }
+                for row in rows
+            ],
+        }
+    )
+    expected = copy.deepcopy(studyset.to_dict())
+
+    _mutate_containers(studyset.to_dict())
+
+    assert studyset.to_dict() == expected
+
+
 def test_conditions_and_weights_stay_paired(store):
     """NIMADS pairs weights with conditions positionally."""
     doc = to_nimads_dict(store)
