@@ -1502,16 +1502,28 @@ def convert_mkda_to_studyset(
     -----
     Each focus takes its source space from the file's ``CoordSys`` or
     ``Original_Space`` column: ``T88`` and Talairach labels map to ``TAL`` and
-    anything else maps to ``MNI``, following the MKDA format. Files without a
-    space column are treated as ``MNI``.
+    ``MNI`` or ``ALE`` labels map to ``MNI``, following the MKDA format and
+    NiMARE's other loaders. A file without a space column, or a value that is
+    neither Talairach nor MNI, is recorded as ``UNKNOWN`` rather than assuming a
+    space, and a warning is emitted.
     """
     from nimare.nimads import Studyset
+
+    unrecognized_spaces = set()
 
     def normalize_space(value):
         label = value.strip().lower()
         if label == "t88" or "tal" in label:
             return "TAL"
-        return "MNI"
+        if "mni" in label or "ale" in label:
+            return "MNI"
+        if label not in unrecognized_spaces:
+            unrecognized_spaces.add(label)
+            LGR.warning(
+                f"MKDA space {value.strip()!r} is not Talairach or MNI; "
+                "recording it as 'UNKNOWN'."
+            )
+        return "UNKNOWN"
 
     def selected_columns(names, header, label):
         if isinstance(names, str):
@@ -1556,6 +1568,11 @@ def convert_mkda_to_studyset(
             raise ValueError(f"Columns cannot be both metadata and annotations: {overlap}")
 
         space_column = columns.get("original_space") or columns.get("coordsys")
+        if space_column is None:
+            LGR.warning(
+                "MKDA file has no 'CoordSys' or 'Original_Space' column; "
+                "coordinate space recorded as 'UNKNOWN'."
+            )
         size_columns = [columns[key] for key in ("n", "subjects") if key in columns]
 
         studies = {}
@@ -1579,7 +1596,7 @@ def convert_mkda_to_studyset(
             if not np.all(np.isfinite(coordinates)):
                 raise ValueError(f"MKDA line {line}: coordinates must be finite")
 
-            point_space = normalize_space(row[space_column]) if space_column else "MNI"
+            point_space = normalize_space(row[space_column]) if space_column else "UNKNOWN"
             sample_sizes = set()
             for column in size_columns:
                 value = row[column].strip()
