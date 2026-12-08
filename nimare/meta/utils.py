@@ -505,7 +505,15 @@ def compute_ale_ma(
 
 
 def get_ale_kernel(img, sample_size=None, fwhm=None):
-    """Estimate 3D Gaussian and sigma (in voxels) for ALE kernel given sample size or fwhm."""
+    """Estimate 3D Gaussian and sigma (in voxels) for ALE kernel given sample size or fwhm.
+
+    The kernel extends 4 standard deviations from its center along each axis, as
+    :func:`scipy.ndimage.gaussian_filter` does, so it sums to 1 at any width.
+
+    .. versionchanged:: 0.23.0
+
+        The kernel extends 4 standard deviations instead of a fixed 31-voxel box.
+    """
     if sample_size is not None and fwhm is not None:
         raise ValueError('Only one of "sample_size" and "fwhm" may be specified')
     elif sample_size is None and fwhm is None:
@@ -525,16 +533,17 @@ def get_ale_kernel(img, sample_size=None, fwhm=None):
         fwhm_vox * np.sqrt(2.0) / (np.sqrt(2.0 * np.log(2.0)) * 2.0)
     )  # pylint: disable=no-member
 
-    data = np.zeros((31, 31, 31))
-    mid = int(np.floor(data.shape[0] / 2.0))
-    data[mid, mid, mid] = 1.0
-    kernel = ndimage.gaussian_filter(data, sigma_vox, mode="constant")
+    # The radius gaussian_filter itself uses for this truncate.
+    truncate = 4.0
+    radius = (truncate * np.broadcast_to(sigma_vox, (3,)) + 0.5).astype(int)
+    data = np.zeros(2 * radius + 1)
+    data[tuple(radius)] = 1.0
+    kernel = ndimage.gaussian_filter(data, sigma_vox, mode="constant", truncate=truncate)
 
     # Crop kernel to drop surrounding zeros
     mn = np.min(np.where(kernel > np.spacing(1))[0])
     mx = np.max(np.where(kernel > np.spacing(1))[0])
     kernel = kernel[mn : mx + 1, mn : mx + 1, mn : mx + 1]
-    mid = int(np.floor(data.shape[0] / 2.0))
     return sigma_vox, kernel
 
 
