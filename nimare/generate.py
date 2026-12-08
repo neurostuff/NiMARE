@@ -345,7 +345,7 @@ def _create_foci(foci, foci_percentage, fwhm, n_studies, n_noise_foci, rng, spac
         ground_truth_foci_ijks = np.array([mm2vox(coord, template_img.affine) for coord in foci])
 
     # create a probability map for each peak
-    kernel = get_ale_kernel(template_img, fwhm)[1]
+    kernel = get_ale_kernel(template_img, fwhm=fwhm)[1]
     template_mask = _mask_img_to_bool(template_img)
 
     def _peak_probability_map(peak):
