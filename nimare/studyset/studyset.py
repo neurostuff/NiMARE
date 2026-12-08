@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import operator
 import os
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -423,9 +424,15 @@ class Studyset:
         return list(self.ids[self._label_masks(labels, label_threshold, annotation).all(axis=0)])
 
     def get_analyses_by_label(self, labels=None, label_threshold=0.001, annotation=None):
-        """Short analysis ids whose labels reach the threshold."""
+        """Full analysis ids whose labels reach the threshold.
+
+        .. versionchanged:: 0.22.1
+
+            Returns full ``"<study id>-<analysis id>"`` ids. Short analysis ids can be
+            shared across studies, so slicing by them selected unrelated analyses.
+        """
         keep = self._label_masks(labels, label_threshold, annotation).all(axis=0)
-        return list(self._view.short_keys[keep].astype(str))
+        return list(self._view.keys[keep].astype(str))
 
     def _analyses_in_mask(self, mask):
         """Studies filtered with at least one focus in ``mask``."""
@@ -444,8 +451,14 @@ class Studyset:
         return list(self._analyses_in_mask(mask).keys.astype(str))
 
     def get_analyses_by_mask(self, mask):
-        """Short analysis ids with at least one focus inside ``mask``."""
-        return list(self._analyses_in_mask(mask).short_keys.astype(str))
+        """Full analysis ids with at least one focus inside ``mask``.
+
+        .. versionchanged:: 0.22.1
+
+            Returns full ``"<study id>-<analysis id>"`` ids. Short analysis ids can be
+            shared across studies, so slicing by them selected unrelated analyses.
+        """
+        return list(self._analyses_in_mask(mask).keys.astype(str))
 
     def get_studies_by_coordinate(self, xyz, r=20):
         """Full analysis ids with a focus within ``r`` mm of any of ``xyz``."""
@@ -455,7 +468,13 @@ class Studyset:
         return list(self._view.analyses_with_points(flagged).keys.astype(str))
 
     def get_analyses_by_coordinate(self, xyz, r=None, n=None):
-        """Short analysis ids near ``xyz``, by radius or by count."""
+        """Full analysis ids near ``xyz``, by radius or by count.
+
+        .. versionchanged:: 0.22.1
+
+            Returns full ``"<study id>-<analysis id>"`` ids. Short analysis ids can be
+            shared across studies, so slicing by them selected unrelated analyses.
+        """
         if (r is None) == (n is None):
             raise ValueError("Exactly one of r or n must be provided.")
         xyz = np.asarray(xyz).ravel()
@@ -471,7 +490,7 @@ class Studyset:
         else:
             hit = np.unique(groups[np.argsort(distances)[:n]])
         # hit indexes the coordinate block's groups, which are this selection.
-        return list(self._view.short_keys[hit].astype(str))
+        return list(self._view.keys[hit].astype(str))
 
     def _frame_field(self, frame, field, what):
         """Field names in ``frame``, or one field's values."""
@@ -515,7 +534,13 @@ class Studyset:
         return {str(store.analysis_key[r]): cache.get(int(r), []) for r in rows}
 
     def get_analyses_by_metadata(self, key, value=None):
-        """``{analysis id: {key: value}}`` for analyses carrying ``key``."""
+        """``{full analysis id: {key: value}}`` for analyses carrying ``key``.
+
+        .. versionchanged:: 0.22.1
+
+            Keyed by full ``"<study id>-<analysis id>"`` ids. Short ids can be shared
+            across studies, which silently merged those analyses into one entry.
+        """
         store = self.store
         out = {}
         for level in (store.metadata, store.study_metadata):
@@ -531,7 +556,7 @@ class Studyset:
                     continue
                 if value is None or found == value:
                     analysis_row = self._view.index[pos]
-                    out[str(store.analysis_key[analysis_row])] = {key: found}
+                    out[str(store.analysis_full_key[analysis_row])] = {key: found}
             if out:
                 break
         return out
@@ -541,6 +566,11 @@ class Studyset:
 
         Accepts either form: the previous implementation keyed on the annotation
         id here while ``get_studies_by_label`` keyed on the label.
+
+        .. versionchanged:: 0.22.1
+
+            Keyed by full ``"<study id>-<analysis id>"`` ids. Short ids can be shared
+            across studies, which silently merged those analyses into one entry.
         """
         store = self.store
         out = {}
@@ -549,7 +579,7 @@ class Studyset:
             for row in self._view.index:
                 note = notes.get(int(row))
                 if note and (value is None or note == value):
-                    out[str(store.analysis_key[row])] = {key: note}
+                    out[str(store.analysis_full_key[row])] = {key: note}
             return out
         for annotation in store.annotations.values():
             if key not in annotation.columns:
@@ -560,7 +590,7 @@ class Studyset:
                 if found is None:
                     continue
                 if value is None or found == value:
-                    out[str(store.analysis_key[row])] = {key: found}
+                    out[str(store.analysis_full_key[row])] = {key: found}
         return out
 
     def get_annotations(self, analyses=None):
@@ -612,7 +642,13 @@ class Studyset:
         if not isinstance(right, Studyset):
             raise ValueError("Can only merge with another Studyset")
         left_doc = to_nimads_dict(self.store, self._view.index)
-        right_doc = to_nimads_dict(right.store, right.view.index)
+        # The merged studyset only has this side's basepath, so resolve the
+        # other side's relative images against their own location first: its
+        # basepath, or the working directory when it has none.
+        left_base = Path(os.path.abspath(self.basepath or os.curdir))
+        right_base = Path(os.path.abspath(right.basepath or os.curdir))
+        right_basepath = str(right_base) if right_base != left_base else None
+        right_doc = to_nimads_dict(right.store, right.view.index, basepath=right_basepath)
         left_doc["id"] = f"{self.id}_{right.id}"
         left_doc["name"] = f"Merged: {self.name} + {right.name}"
         by_id = {str(s["id"]): s for s in left_doc["studies"]}
@@ -744,6 +780,117 @@ class Studyset:
         """Write a parquet studyset release directory."""
         whole = self._view.point_mask is None and len(self._view) == self.store.n_analyses
         return write_parquet(self.store if whole else _materialize(self), directory)
+
+    def to_bunch(
+        self,
+        *,
+        descriptor_fields=None,
+        target_field=None,
+        target_transformer=None,
+        missing_coordinates="drop",
+        missing_values="raise",
+        test_size=None,
+        random_state=None,
+    ):
+        """Convert Studyset to scikit-learn compatible bunch.
+
+        .. versionadded:: 0.22.0
+
+        Reads each analysis's foci into a row of peak counts over the image
+        grid, appends any descriptor fields, extracts any target, and aligns
+        them to the analyses they came from. Apply a kernel in your pipeline
+        with :class:`~nimare.ml.MAKernel`.
+
+        Parameters
+        ----------
+        descriptor_fields : :obj:`list`, optional
+            Fields appended to the feature matrix as extra columns, by default
+            None. Each is a field name, or a ``(source, field)`` tuple when the
+            name appears in more than one source; sources are ``"metadata"``,
+            ``"annotations"`` and ``"texts"``. A field that reads as a glob
+            pattern, such as ``"Neurosynth_TFIDF__*"``, selects every annotation
+            label matching it. A numeric field becomes a column of its values; a
+            categorical one becomes a column of category positions, with the
+            labels in ``descriptor_categories``. Text fields are refused.
+            :func:`~nimare.ml.describe_fields` reports what this studyset
+            offers.
+        target_field : :obj:`str` or :obj:`tuple`, optional
+            Field exported as ``target``, by default None. Scalar numeric and
+            scalar categorical fields are supported directly.
+        target_transformer : :obj:`callable` or transformer, optional
+            Applied to the raw target values before they become ``target``, by
+            default None. Required for text fields, which have no scalar
+            reading.
+        missing_coordinates : {"drop", "include"}, default="drop"
+            Whether analyses reporting no coordinates are removed before rows
+            are built, or kept as all-zero peak rows.
+        missing_values : {"raise", "drop", "keep"} or :obj:`dict`, default="raise"
+            What to do when a selected descriptor or target value is missing:
+            report the analyses and fields, remove those analyses, or leave the
+            gaps for a pipeline to impute. A mapping sets a policy per role --
+            ``{"target": "drop", "descriptors": "keep"}`` -- because a
+            descriptor gap can be imputed in a pipeline and a target gap
+            cannot. A role the mapping does not name is ``"raise"``.
+        test_size : :obj:`float` or :obj:`int`, optional
+            Hold out this fraction of *studies*, or this many of them, by
+            default None, which splits nothing. The bunch then also carries
+            ``train`` and ``test`` row positions. A study belongs to exactly
+            one partition, so analysis counts only approximate a fraction.
+            For several splits of one bunch, or for cross-validation, pass
+            ``groups`` to a scikit-learn group splitter instead of converting
+            again.
+        random_state : :obj:`int`, optional
+            Seed for ``test_size``, by default None.
+
+        Returns
+        -------
+        :class:`sklearn.utils.Bunch`
+            One row per retained analysis, holding ``data`` (sparse), ``target``,
+            ``groups`` (the study each analysis came from, for a group-aware
+            splitter), ``ids``, ``feature_names``, ``voxel_columns``,
+            ``descriptor_columns``, ``descriptor_names``,
+            ``descriptor_categories``, ``masker`` and ``provenance``. With
+            ``test_size``, also ``train`` and ``test`` row positions. The voxel
+            columns are peak counts over the whole image grid of ``masker``,
+            which :class:`~nimare.ml.MAKernel` turns into MA maps.
+
+        Raises
+        ------
+        :obj:`ValueError`
+            If a field cannot be resolved or used, if a value is missing under
+            ``missing_values="raise"``, if nothing is left to convert, or if
+            ``test_size`` would leave a partition empty.
+
+        See Also
+        --------
+        nimare.ml.describe_fields : What fields this studyset offers.
+        nimare.ml.MAKernel : Turn the peak columns into MA maps in a pipeline.
+        nimare.ml.make_nimare_column_transformer : Route each block to its own transformer.
+
+        Examples
+        --------
+        >>> bunch = studyset.to_bunch(  # doctest: +SKIP
+        ...     target_field=("metadata", "comparison_task"),
+        ... )
+
+        Holding out a quarter of the studies, without splitting one::
+
+        >>> bunch = studyset.to_bunch(test_size=0.25, random_state=13)  # doctest: +SKIP
+        >>> X_train = bunch.data[bunch.train]  # doctest: +SKIP
+        """
+        # Imported here so that nimare.studyset does not pull in scikit-learn,
+        # which only this one method needs.
+        from nimare.ml.extract import _FeatureExtractor
+
+        return _FeatureExtractor(
+            descriptor_fields=descriptor_fields,
+            target_field=target_field,
+            target_transformer=target_transformer,
+            missing_coordinates=missing_coordinates,
+            missing_values=missing_values,
+            test_size=test_size,
+            random_state=random_state,
+        ).transform(self)
 
     def to_dataset(self):
         """Convert to a legacy :class:`~nimare.dataset.Dataset`.

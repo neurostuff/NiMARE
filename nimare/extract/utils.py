@@ -5,11 +5,16 @@ from __future__ import division
 import logging
 import os
 import os.path as op
+import warnings
 
 import numpy as np
 import pandas as pd
 import requests
-from fuzzywuzzy import fuzz
+
+with warnings.catch_warnings():
+    # Without python-Levenshtein, fuzzywuzzy warns on import that it uses difflib.
+    warnings.filterwarnings("ignore", message="Using slow pure-python SequenceMatcher")
+    from fuzzywuzzy import fuzz
 
 from nimare.utils import _uk_to_us
 
@@ -203,8 +208,11 @@ def _get_ratio(tup):
     .. versionadded:: 0.0.2
 
     """
-    if all(isinstance(t, str) for t in tup):
-        return fuzz.ratio(tup[0], tup[1])
+    # Unpack rather than index: DataFrame.apply passes a labelled Series, which pandas 3
+    # no longer indexes by position.
+    alias, name = tup
+    if isinstance(alias, str) and isinstance(name, str):
+        return fuzz.ratio(alias, name)
     else:
         return 100
 
