@@ -273,10 +273,7 @@ def _kernel_sd_mm(kernel_data, zooms):
     ],
 )
 def test_get_ale_kernel_sd_in_mm_is_independent_of_voxel_size(template_img, kwargs, fwhm_mm):
-    """The ALE kernel's SD should be FWHM / sqrt(8 ln 2) mm on every voxel grid.
-
-    Regression test for gh-1240: the SD was right only for 2 mm voxels.
-    """
+    """The ALE kernel's SD should be FWHM / sqrt(8 ln 2) mm on every voxel grid."""
     zooms = template_img.header.get_zooms()[:3]
     _, kernel_data = get_ale_kernel(template_img, **kwargs)
 
