@@ -691,3 +691,14 @@ def test_a_short_analysis_id_selects_every_analysis_that_declares_it():
     studyset = Studyset(selection_document())
 
     assert list(studyset.slice(analyses=["plain"]).ids) == ["mixed-plain", "other-plain"]
+
+
+def test_select_analyses_positions_follow_the_selection():
+    """Check that positions index the narrowed studyset, not every analysis in its store."""
+    narrowed = Studyset(selection_document()).slice(ids=["mixed-plain", "other-plain"])
+
+    assert list(narrowed.select_analyses([0]).ids) == ["mixed-plain"]
+    assert list(narrowed.select_analyses([1, 0]).ids) == ["other-plain", "mixed-plain"]
+    assert len(narrowed.select_analyses([])) == 0
+    with pytest.raises(IndexError):
+        narrowed.select_analyses([0.5])
