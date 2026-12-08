@@ -169,10 +169,10 @@ class View:
     def select(self, mask_or_positions):
         """Narrow to a subset of the selected analyses. O(k)."""
         idx = np.asarray(mask_or_positions)
-        if idx.dtype == bool:
+        if idx.dtype == bool or idx.size:
             idx = self.index[idx]
-        else:
-            idx = self.index[idx.astype(np.int64, copy=False)]
+        else:  # an empty list is a float array, which numpy cannot use as an index
+            idx = self.index[:0]
         return View(self.store, idx, self.point_mask, self.context)
 
     def select_keys(self, keys, *, allow_short=True, strict=True):

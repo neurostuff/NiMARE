@@ -700,3 +700,5 @@ def test_select_analyses_positions_follow_the_selection():
     assert list(narrowed.select_analyses([0]).ids) == ["mixed-plain"]
     assert list(narrowed.select_analyses([1, 0]).ids) == ["other-plain", "mixed-plain"]
     assert len(narrowed.select_analyses([])) == 0
+    with pytest.raises(IndexError):
+        narrowed.select_analyses([0.5])
