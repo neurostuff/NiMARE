@@ -123,12 +123,7 @@ def _mutate_containers(value):
 
 
 def test_editing_an_export_leaves_the_studyset_unchanged(store):
-    """Check that editing ``to_dict()`` output never edits the studyset it came from.
-
-    Regression test: on ``main`` the exported annotation shared its ``note_keys`` and
-    ``metadata`` dicts, and analyses their list-valued metadata, with the store. Dicts
-    nested in a tuple or an object array are covered too.
-    """
+    """Editing ``to_dict()`` output, at any nesting depth, should not edit the studyset."""
     rows = range(store.n_analyses)
     studyset = Studyset(store).with_annotation_payload(
         {

@@ -412,7 +412,7 @@ def _resolve(value, basepath):
 
 
 def _jsonable(value):
-    """Return ``value`` as plain Python, copying containers so the store stays unshared."""
+    """Return ``value`` as plain Python, with every container copied."""
     if isinstance(value, dict):
         return {k: _jsonable(v) for k, v in value.items()}
     if isinstance(value, list):
