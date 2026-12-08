@@ -118,8 +118,9 @@ that the docstring says what the code does.
   Arrays give their shape: `values : (N,) array_like`. Every type the code accepts is listed.
   If it takes a string or a list, say so.
 - New public objects and parameters get `.. versionadded:: X.Y.Z`; changed behaviour gets
-  `.. versionchanged:: X.Y.Z`, with a one-line note. X.Y.Z is the next release: check
-  `git describe --tags --abbrev=0`, not a version that has already shipped.
+  `.. versionchanged:: X.Y.Z`, with a one-line note. X.Y.Z is the next release, which a
+  maintainer chooses; ask on the PR if it isn't clear. It is never a version that has shipped
+  (`git describe --tags --abbrev=0` gives the last one).
 - Methods and formulas are cited: add the BibTeX entry to `nimare/resources/references.bib`, cite
   it with `:footcite:t:` or `:footcite:p:`, and end the `References` section with
   `.. footbibliography::`. Not a bare URL.
