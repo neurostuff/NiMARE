@@ -564,10 +564,7 @@ def test_images_to_coordinates_sliced_and_reordered_studyset(testdata_ibma):
 def test_images_to_coordinates_labels_generated_coordinates_nimare(
     testdata_ibma, merge_strategy, generated
 ):
-    """Analyses given extracted peaks should have coordinate_source "nimare", others "original".
-
-    Regression test for gh-1232: on main no analysis was labelled "nimare".
-    """
+    """Analyses given extracted peaks should have coordinate_source "nimare", others "original"."""
     # pain_01: no image, no foci; pain_02: image only; pain_03: foci only; pain_04: both.
     # pain_02 and pain_04 have clusters at z > 1.9; fill only processes pain_02.
     ids = ["pain_01.nidm-1", "pain_02.nidm-1", "pain_03.nidm-1", "pain_04.nidm-1"]
