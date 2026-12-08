@@ -18,7 +18,6 @@ from nimare.utils import (
     DEFAULT_FLOAT_DTYPE,
     _clip_p_values,
     _dict_to_coordinates,
-    _dict_to_df,
     _listify,
     get_masker,
 )
@@ -634,34 +633,25 @@ class ImagesToCoordinates(NiMAREBase):
                             "z": list(clusters["Z"]),
                             "z_stat": list(clusters["Peak Stat"]),
                         },
-                        "metadata": {"coordinate_source": "nimare"},
                     }
                 }
             }
 
         # only the generated coordinates ('demolish')
         generated_df = _dict_to_coordinates(coordinates_dict, space)
-        meta_df = _dict_to_df(
-            pd.DataFrame(dataset.ids),
-            coordinates_dict,
-            "metadata",
+        # Analyses this run did not generate keep a label from an earlier run.
+        prior_source = metadata.get("coordinate_source", pd.Series(None, index=metadata.index))
+        metadata["coordinate_source"] = np.where(
+            metadata["id"].isin(generated_df["id"]),
+            "nimare",
+            prior_source.where(prior_source.notna(), "original"),
         )
-
-        if "coordinate_source" in meta_df.columns:
-            metadata["coordinate_source"] = meta_df["coordinate_source"]
-        else:
-            # nimare did not overwrite any coordinates
-            metadata["coordinate_source"] = ["original"] * metadata.shape[0]
 
         if self.merge_strategy != "demolish":
             existing_coordinates = dataset.coordinates
             original_idxs = ~existing_coordinates["id"].isin(generated_df["id"])
             old_coordinates_df = existing_coordinates[original_idxs]
             coordinates_df = pd.concat([generated_df, old_coordinates_df], ignore_index=True)
-
-            # specify original coordinates
-            original_ids = set(old_coordinates_df["id"])
-            metadata.loc[metadata["id"].isin(original_ids), "coordinate_source"] = "original"
         else:
             coordinates_df = generated_df
 
