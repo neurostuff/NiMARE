@@ -59,10 +59,7 @@ def test_direct_sleuth_preserves_legacy_output(
 @pytest.mark.parametrize("target", ["TAL", "Talairach", "tal"])
 @pytest.mark.parametrize("space", ["MNI", "TAL"])
 def test_direct_sleuth_dict_reports_talairach_targets_in_talairach(tmp_path, space, target):
-    """Return foci in Talairach space for a Talairach target, as a Studyset does.
-
-    Regression test: on main, a TAL target returned the foci transformed to MNI.
-    """
+    """Return foci in Talairach space for a Talairach target, as a Studyset does."""
     path = tmp_path / "sleuth.txt"
     path.write_text(f"//Reference={space}\n//Study: task\n//Subjects=12\n10 20 30\n-4 0 52\n")
     actual = io.convert_sleuth_to_nimads_dict(path, target=target)
