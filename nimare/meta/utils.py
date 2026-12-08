@@ -505,7 +505,38 @@ def compute_ale_ma(
 
 
 def get_ale_kernel(img, sample_size=None, fwhm=None):
-    """Estimate 3D Gaussian and sigma (in voxels) for ALE kernel given sample size or fwhm."""
+    """Estimate 3D Gaussian and sigma (in voxels) for ALE kernel given sample size or fwhm.
+
+    The FWHM derived from a sample size follows :footcite:t:`eickhoff2009coordinate`.
+    The Gaussian's standard deviation is FWHM / sqrt(8 ln 2) mm along each axis, whatever
+    ``img``'s voxel size, as in GingerALE.
+
+    .. versionchanged:: 0.23.0
+
+        The width is converted to voxels with ``img``'s voxel size on each axis, and
+        ``sigma_vox`` is returned per axis.
+
+    Parameters
+    ----------
+    img : :obj:`~nibabel.nifti1.Nifti1Image`
+        Image whose voxel size the kernel is built on.
+    sample_size : :obj:`int`, optional
+        Sample size from which to derive the FWHM. Mutually exclusive with ``fwhm``.
+    fwhm : :obj:`float`, optional
+        Full width at half maximum of the Gaussian, in mm. Mutually exclusive with
+        ``sample_size``.
+
+    Returns
+    -------
+    sigma_vox : (3,) :obj:`numpy.ndarray`
+        Standard deviation of the Gaussian along each axis, in voxels.
+    kernel : 3D :obj:`numpy.ndarray`
+        Gaussian kernel, centered in the array, at most 31 voxels along each axis.
+
+    References
+    ----------
+    .. footbibliography::
+    """
     if sample_size is not None and fwhm is not None:
         raise ValueError('Only one of "sample_size" and "fwhm" may be specified')
     elif sample_size is None and fwhm is None:
@@ -520,10 +551,8 @@ def get_ale_kernel(img, sample_size=None, fwhm=None):
         )  # pylint: disable=no-member
         fwhm = np.sqrt(uncertain_subjects**2 + uncertain_templates**2)
 
-    fwhm_vox = fwhm / np.sqrt(np.prod(img.header.get_zooms()))
-    sigma_vox = (
-        fwhm_vox * np.sqrt(2.0) / (np.sqrt(2.0 * np.log(2.0)) * 2.0)
-    )  # pylint: disable=no-member
+    sigma_mm = fwhm / np.sqrt(8.0 * np.log(2.0))
+    sigma_vox = sigma_mm / np.asarray(img.header.get_zooms()[:3], dtype=float)
 
     data = np.zeros((31, 31, 31))
     mid = int(np.floor(data.shape[0] / 2.0))
@@ -531,10 +560,8 @@ def get_ale_kernel(img, sample_size=None, fwhm=None):
     kernel = ndimage.gaussian_filter(data, sigma_vox, mode="constant")
 
     # Crop kernel to drop surrounding zeros
-    mn = np.min(np.where(kernel > np.spacing(1))[0])
-    mx = np.max(np.where(kernel > np.spacing(1))[0])
-    kernel = kernel[mn : mx + 1, mn : mx + 1, mn : mx + 1]
-    mid = int(np.floor(data.shape[0] / 2.0))
+    kept = np.nonzero(kernel > np.spacing(1))
+    kernel = kernel[tuple(slice(idx.min(), idx.max() + 1) for idx in kept)]
     return sigma_vox, kernel
 
 
