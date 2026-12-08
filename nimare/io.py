@@ -1469,7 +1469,8 @@ def _sleuth_to_nimads(text_file, target, studyset_id, studyset_name):
         )
     }
     studies = []
-    for study_id in sorted(records, key=lambda value: f"{value}-"):
+    # Match Dataset, which sorts "study-contrast" ids: a study comes at its first id.
+    for study_id in sorted(records, key=lambda sid: f"{sid}-{min(records[sid]['contrasts'])}"):
         study = records[study_id]
         analyses = []
         for contrast_id, contrast in sorted(study["contrasts"].items()):
