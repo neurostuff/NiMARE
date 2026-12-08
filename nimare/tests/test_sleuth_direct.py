@@ -69,10 +69,7 @@ def test_direct_sleuth_preserves_legacy_output(
 def test_direct_sleuth_orders_hyphenated_studies_like_legacy(
     tmp_path, headers, study_order, as_studyset
 ):
-    """Order studies whose names contain a hyphen as the Dataset path does.
-
-    Regression test: on main, study "A" came before study "A-B".
-    """
+    """Order studies whose names contain a hyphen as the Dataset path does."""
     path = tmp_path / "sleuth.txt"
     blocks = [f"//{header}\n//Subjects=10\n{i} {i} {i}\n" for i, header in enumerate(headers)]
     path.write_text("//Reference=MNI\n" + "".join(blocks))
