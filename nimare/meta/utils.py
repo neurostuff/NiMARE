@@ -510,7 +510,7 @@ def get_ale_kernel(img, sample_size=None, fwhm=None):
     The kernel extends 4 standard deviations from its center along each axis, as
     :func:`scipy.ndimage.gaussian_filter` does, so it sums to 1 at any width.
 
-    .. versionchanged:: 0.22.2
+    .. versionchanged:: 0.23.0
 
         The kernel extends 4 standard deviations instead of a fixed 31-voxel box.
     """
