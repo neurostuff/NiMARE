@@ -56,6 +56,25 @@ def test_direct_sleuth_preserves_legacy_output(
     assert actual == expected
 
 
+@pytest.mark.parametrize("target", ["TAL", "Talairach", "tal"])
+@pytest.mark.parametrize("space", ["MNI", "TAL"])
+def test_direct_sleuth_dict_reports_talairach_targets_in_talairach(tmp_path, space, target):
+    """Return foci in Talairach space for a Talairach target, as a Studyset does."""
+    path = tmp_path / "sleuth.txt"
+    path.write_text(f"//Reference={space}\n//Study: task\n//Subjects=12\n10 20 30\n-4 0 52\n")
+    actual = io.convert_sleuth_to_nimads_dict(path, target=target)
+    points = actual["studies"][0]["analyses"][0]["points"]
+    assert {point["space"] for point in points} == {"TAL"}
+    xyz = np.array([point["coordinates"] for point in points])
+    if space == "TAL":
+        np.testing.assert_array_equal(xyz, [[10, 20, 30], [-4, 0, 52]])
+    else:
+        # Reference: Studyset's own space harmonization of the untransformed foci.
+        reference = Studyset(io.convert_sleuth_to_nimads_dict(path), target="TAL")
+        np.testing.assert_allclose(xyz, reference.coordinates[["x", "y", "z"]].to_numpy())
+        assert not np.allclose(xyz, [[10, 20, 30], [-4, 0, 52]])
+
+
 @pytest.mark.parametrize("input_kind", ["path", "tuple", "list"])
 def test_direct_sleuth_dict_accepts_paths(tmp_path, input_kind):
     """Keep the dictionary converter's supported path and sequence inputs."""

@@ -364,17 +364,17 @@ def test_convert_sleuth_to_nimads_target_variants_equivalent():
     """Ensure Sleuth->NIMADS treats variant target strings equivalently to canonical ones."""
     sleuth_file = "nimare/tests/data/test_sleuth_file.txt"
 
-    # Talairach variants should be treated as the same dataset target (mni152_2mm)
-    variants = ["TAL", "Talairach", "Talaraich", "tal"]
-    canonical = "mni152_2mm"
+    # Talairach variants should all give the "TAL" result, which is not the MNI one.
+    variants = ["Talairach", "Talaraich", "tal"]
     results = [
         convert_sleuth_to_nimads_dict(sleuth_file, target=v, studyset_id="csn") for v in variants
     ]
-    canonical_result = convert_sleuth_to_nimads_dict(
-        sleuth_file, target=canonical, studyset_id="csn"
-    )
+    canonical_result = convert_sleuth_to_nimads_dict(sleuth_file, target="TAL", studyset_id="csn")
     for r in results:
         assert r == canonical_result
+    assert canonical_result != convert_sleuth_to_nimads_dict(
+        sleuth_file, target="mni152_2mm", studyset_id="csn"
+    )
 
     # ALE variants should match the ALE canonical target
     ale_variants = ["ale_2mm", "ALE", "ale"]
