@@ -125,21 +125,21 @@ that the docstring says what the code does.
   `.. footbibliography::`. Not a bare URL.
 - A new public object is added to `docs/api.rst`. A user-visible behaviour change updates the
   docs page or `examples/` script that shows it.
-- The docstring describes current behaviour. History ("previously…", issue numbers, the bug that
-  was fixed) goes in the PR and the release notes, not the docstring.
+- Docstrings, comments and tests describe the code as it is. History ("on `main`…",
+  "previously…", "regression test for…", issue numbers, the bug that was fixed) and the
+  reasoning behind a change go in the PR body and the release notes, not the code.
 - Every claim must hold: defaults, accepted types, what raises, what happens on mixed or empty
   input. If you change the behaviour, change the docstring in the same commit.
 
 **Private helpers** (`_name`) get a one-line summary when their purpose isn't obvious from the
-name. Comments say why the code is the way it is, not what the next line does.
+name. Comments are short and only where the code would otherwise look wrong: say why it is
+the way it is, not what the next line does.
 
 **Tests:**
 
 - Each test is named `test_<behaviour>`, and has a one-sentence docstring stating the behaviour it
   asserts, e.g. `"""Directional inference maps should zero unsupported MKDAChi2 association
   voxels."""`. Not "Test X" or "Smoke test" when it checks a result.
-- A regression test's docstring names the issue and the symptom on `main`: `"""Random-foci nulls
-  should vary across permutations. Regression test for gh-1210."""`.
 - When an expected value isn't obvious, a comment says where it comes from (the equation, the
   paper, the reference implementation, the hand calculation).
 - When you fix a bug, fix any docstring or comment that described the buggy behaviour as
