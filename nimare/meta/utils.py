@@ -512,7 +512,7 @@ def get_ale_kernel(img, sample_size=None, fwhm=None):
 
     .. versionchanged:: 0.22.2
 
-        The kernel is no longer limited to 31 voxels along each axis.
+        The kernel extends 4 standard deviations instead of a fixed 31-voxel box.
     """
     if sample_size is not None and fwhm is not None:
         raise ValueError('Only one of "sample_size" and "fwhm" may be specified')
@@ -533,8 +533,7 @@ def get_ale_kernel(img, sample_size=None, fwhm=None):
         fwhm_vox * np.sqrt(2.0) / (np.sqrt(2.0 * np.log(2.0)) * 2.0)
     )  # pylint: disable=no-member
 
-    # Size the box to gaussian_filter's own support (truncate SDs, rounded as scipy does),
-    # so that wide kernels are not cut off.
+    # The radius gaussian_filter itself uses for this truncate.
     truncate = 4.0
     radius = (truncate * np.broadcast_to(sigma_vox, (3,)) + 0.5).astype(int)
     data = np.zeros(2 * radius + 1)

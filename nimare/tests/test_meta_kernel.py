@@ -245,10 +245,7 @@ def test_MKDA_kernel_sum_across(testdata_cbma):
     ],
 )
 def test_get_ale_kernel_keeps_wide_kernels_whole(kwargs, fwhm_mm):
-    """A wide ALE kernel on the 2 mm template should keep all its mass and its SD.
-
-    Regression test for gh-1243: the kernel was cut off at 31 voxels per side.
-    """
+    """A wide ALE kernel on the 2 mm template should keep all its mass and its SD."""
     template_img = get_template(space="mni152_2mm", mask="brain")
     zoom = template_img.header.get_zooms()[0]
     _, kernel_data = get_ale_kernel(template_img, **kwargs)
