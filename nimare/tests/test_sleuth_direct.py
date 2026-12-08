@@ -72,10 +72,7 @@ def test_direct_sleuth_dict_accepts_paths(tmp_path, input_kind):
 
 @pytest.mark.parametrize("input_kind", ["path", "tuple", "list", "generator"])
 def test_direct_sleuth_studyset_accepts_paths(tmp_path, input_kind):
-    """Read path-like Sleuth files into a Studyset, as the legacy path reads strings.
-
-    Regression test: on main, a pathlib.Path raised "Unsupported type for parameter 'text_file'".
-    """
+    """Path-like and iterable inputs should give the same Studyset as string paths."""
     path = tmp_path / "sleuth.txt"
     path.write_text("//Reference=MNI\n//Study: task\n//Subjects=12\n1 2 3\n")
     other = tmp_path / "other.txt"
