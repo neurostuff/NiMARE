@@ -511,7 +511,7 @@ def get_ale_kernel(img, sample_size=None, fwhm=None):
     The Gaussian's standard deviation is FWHM / sqrt(8 ln 2) mm along each axis, whatever
     ``img``'s voxel size, as in GingerALE.
 
-    .. versionchanged:: 0.22.2
+    .. versionchanged:: 0.23.0
 
         The width is converted to voxels with ``img``'s voxel size on each axis, and
         ``sigma_vox`` is returned per axis.
