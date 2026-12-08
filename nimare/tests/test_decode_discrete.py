@@ -328,6 +328,40 @@ def test_neurosynth_decode_degenerate_selection_is_finite(carried_by_all):
     np.testing.assert_allclose(decoded_df["zForward"].values, 0.0)
 
 
+def test_neurosynth_decode_label_in_every_study_has_zero_reverse_z():
+    """A label carried by every study has no association with the selection, so zReverse is 0."""
+    from scipy.stats import chi2_contingency, norm
+
+    n_studies = 40
+    ids = [f"s{i:02d}" for i in range(n_studies)]
+    coordinates = pd.DataFrame({"id": ids, "x": 0.0, "y": 0.0, "z": 0.0, "space": "MNI"})
+    selected = ids[:20]
+    annotations = pd.DataFrame(
+        {
+            "id": ids,
+            "every": [1] * n_studies,
+            # 15 of 20 selected and 5 of 20 unselected studies, and the reverse.
+            "enriched": [1] * 15 + [0] * 5 + [1] * 5 + [0] * 15,
+            "depleted": [1] * 5 + [0] * 15 + [1] * 15 + [0] * 5,
+        }
+    )
+
+    decoded_df = discrete.neurosynth_decode(
+        coordinates,
+        annotations,
+        ids=selected,
+        features=["every", "enriched", "depleted"],
+        correction=None,
+    )
+
+    assert decoded_df.loc["every", "zReverse"] == 0.0
+    # Expected magnitude from scipy's uncorrected chi-squared test on the same 2x2 table,
+    # indexed because scipy < 1.11 returns a plain tuple.
+    p = chi2_contingency([[15, 5], [5, 15]], correction=False)[1]
+    z = norm.isf(p / 2)
+    np.testing.assert_allclose(decoded_df.loc[["enriched", "depleted"], "zReverse"], [z, -z])
+
+
 def test_neurosynth_decode_min_studies_is_relative_to_the_analysis_universe():
     """``ids2`` narrows the universe, and a proportional floor narrows with it.
 
