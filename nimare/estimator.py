@@ -13,13 +13,13 @@ class Estimator(NiMAREBase):
     """Estimators take in collections and return fitted result objects.
 
     All Estimators must have a ``_fit`` method implemented, which applies algorithm-specific
-    methods to a collection and returns a dictionary of arrays to be converted into a fitted
-    result object.
+    methods to a collection and returns maps, optionally with tables and a description, to be
+    converted into a fitted result object.
 
     Users will interact with the ``_fit`` method by calling the user-facing ``fit`` method.
     ``fit`` takes in a ``Dataset``, calls ``_collect_inputs``, then ``_preprocess_input``,
-    then ``_fit``, and finally converts the dictionary returned by ``_fit`` into a result
-    object via ``_make_result``.
+    then ``_fit``, and finally converts the returned data into a result object via
+    ``_make_result``.
 
     .. warning::
         Support for :class:`~nimare.dataset.Dataset` inputs is deprecated and will be removed in
@@ -70,8 +70,8 @@ class Estimator(NiMAREBase):
     def _fit(self, dataset):
         """Apply estimation to dataset and output results.
 
-        Must return a dictionary of results, where keys are names of images
-        and values are ndarrays.
+        Return a maps dictionary, where keys are names of images and values are ndarrays.
+        Estimators that also produce tables may return a ``(maps, tables, description)`` tuple.
         """
         pass
 
@@ -117,7 +117,11 @@ class Estimator(NiMAREBase):
         self._drop_invalid = drop_invalid
         self._collect_inputs(dataset, drop_invalid=drop_invalid)
         self._preprocess_input(dataset)
-        maps, tables, description = self._cache(self._fit, func_memory_level=1)(dataset)
+        result = self._cache(self._fit, func_memory_level=1)(dataset)
+        if isinstance(result, dict):
+            maps, tables, description = result, None, self._description_text()
+        else:
+            maps, tables, description = result
         if not self.generate_description:
             description = ""
 
