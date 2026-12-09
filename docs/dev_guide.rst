@@ -13,7 +13,7 @@ NiMARE code should follow PEP8 recommendations.
 To enforce NiMARE's preferred coding style,
 we use `flake8`_ with plugins for `isort <https://pypi.org/project/flake8-isort/>`_,
 `black <https://pypi.org/project/flake8-black/>`_, and `docstrings <https://pypi.org/project/flake8-docstrings/>`_.
-These plugins automatically evaluate imports, code formatting, and docstring formatting as part of our continuous integraton.
+These plugins automatically evaluate imports, code formatting, and docstring formatting as part of our continuous integration.
 
 Additionally, we have modeled NiMARE's code on `scikit-learn`_.
 By this we mean that most of NiMARE user-facing tools are implemented as classes.
@@ -25,19 +25,17 @@ for backwards compatibility).
 Installation for Development
 ----------------------------
 
-First, you need to fork the NiMARE repository on GitHub, then clone your fork to your local machine.
+First, fork the NiMARE repository on GitHub, then clone your fork to your local machine
+and add the main repository as a remote named ``upstream``,
+so that you can keep your fork up to date.
 
 .. code-block:: bash
 
-   git clone https://github.com/<your-username>/NiMARE.git
-   cd NiMARE
-   pip install -e .
+  git clone https://github.com/<your-username>/NiMARE.git
+  cd NiMARE
+  git remote add upstream https://github.com/neurostuff/NiMARE.git
 
-.. note::
-
-   Replace ``<your-username>`` with your actual GitHub username, and ensure 
-   all instances of ``/path/to/`` are replaced with the appropriate path on 
-   your filesystem.
+Replace ``<your-username>`` with your GitHub username.
 
 Installation with Conda
 ```````````````````````
@@ -46,43 +44,90 @@ Perhaps the easiest way to install NiMARE for development is with Conda.
 
 In this setup, you simply create a conda environment,
 then install your local version of NiMARE in editable mode (``pip install -e``).
+NiMARE supports Python 3.10 and newer.
 
 .. code-block:: bash
 
-  cd /path/to/nimare_repo
+  cd /path/to/NiMARE
 
-  conda create -p /path/to/nimare_env pip python=3.10
+  conda create -p /path/to/nimare_env pip python=3.13
   conda activate /path/to/nimare_env
-  pip install -e .[all]
+  pip install -e ".[all]"
+
+Replace ``/path/to/`` with the appropriate paths on your filesystem.
+The quotes around ``.[all]`` are needed in some shells, such as zsh.
+The ``all`` extra installs everything needed to run the tests, the linter, and the documentation build.
+If you only need to run the tests and the linter, ``pip install -e ".[tests,cbmr]"`` is enough;
+this is what our continuous integration installs.
 
 In this setup, any changes you make to your local clone of NiMARE will automatically be reflected in your environment.
 
-Installation with Docker
-````````````````````````
+Running the tests and the linter
+````````````````````````````````
 
-If you want more control over your installation (e.g., if you want non-Python packages installed as well),
-using a Docker container may be the way to go.
-
-Here are some common steps for taking this approach:
-
-To build the Docker image:
+Tests are run with `pytest <https://docs.pytest.org/>`_ from the root of the repository.
+Running a single test module is the quickest way to check a change:
 
 .. code-block:: bash
 
-  cd /path/to/nimare_repo
-  docker build -t test/nimare .
+  pytest nimare/tests/test_meta_kernel.py
 
-To run the Docker container:
-
-.. code-block:: bash
-
-  docker run -it -v `pwd`:/home/neuro/code/NiMARE -p8888:8888 test/nimare bash
-
-Once inside the container, you can install NiMARE:
+To run the same unit tests as our continuous integration
+(the performance and CBMR ``ImportError`` tests are run in separate jobs):
 
 .. code-block:: bash
 
-  python /home/neuro/code/NiMARE/setup.py develop
+  pytest -m "not performance_estimators and not performance_correctors and not performance_smoke and not cbmr_importerror" nimare
+
+To run the linter:
+
+.. code-block:: bash
+
+  flake8 nimare
+
+If ``make`` is available, ``make unittest`` and ``make lint`` run the same commands.
+
+Building the documentation
+``````````````````````````
+
+The documentation is built with Sphinx, and needs the ``doc`` extra (included in ``all``).
+To build it without running the example gallery, which is much faster,
+run Sphinx from the ``docs`` directory:
+
+.. code-block:: bash
+
+  cd docs
+  python -m sphinx -D plot_gallery=0 -b html . _build/html
+
+If ``make`` is available, ``make html-noplot`` in the ``docs`` directory runs the same command.
+Then open ``docs/_build/html/index.html`` in your browser.
+
+Making a pull request
+`````````````````````
+
+Before you start working on a change, update your local ``main`` branch and create a new branch from it:
+
+.. code-block:: bash
+
+  git checkout main
+  git pull upstream main
+  git checkout -b <branch-name>
+
+Commit your changes to that branch, push it to your fork,
+and open a pull request against ``neurostuff/NiMARE`` on GitHub:
+
+.. code-block:: bash
+
+  git push origin <branch-name>
+
+If ``main`` changes while your pull request is open, you can bring your branch up to date with:
+
+.. code-block:: bash
+
+  git fetch upstream
+  git merge upstream/main
+
+See the :doc:`contributing` for what makes a pull request easy to review.
 
 Maintaining NiMARE
 ------------------

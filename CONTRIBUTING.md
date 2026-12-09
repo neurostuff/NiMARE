@@ -81,6 +81,8 @@ Changes here won't effect anyone else's work, so it's a safe space to explore ed
 
 Make sure to [keep your fork up to date][link_updateupstreamwiki] with the main repository.
 
+The [developer guide][link_devguide] shows how to clone your fork, set up a development environment, and run the tests.
+
 **3. Make the changes you've discussed.**
 
 Try to keep the changes focused. We've found that working on a [new branch][link_branches] makes it easier to keep your changes targeted.
@@ -189,6 +191,7 @@ You're awesome.
 
 [link_github]: https://github.com/
 [link_nimare]: https://github.com/neurostuff/NiMARE
+[link_devguide]: https://nimare.readthedocs.io/en/latest/dev_guide.html
 [link_signupinstructions]: https://help.github.com/articles/signing-up-for-a-new-github-account
 [link_react]: https://github.com/blog/2119-add-reactions-to-pull-requests-issues-and-comments
 [link_issues]: https://github.com/neurostuff/NiMARE/issues
