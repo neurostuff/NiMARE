@@ -878,6 +878,17 @@ def test_convert_neurovault_to_dataset(kwargs, monkeypatch, tmp_path):
                 "file": f"{image_url_base}/collection-8836-animal.nii.gz",
                 "number_of_subjects": 20,
             },
+            *[
+                {
+                    "id": i,
+                    "name": "as-Animal duplicate",
+                    "map_type": "T map",
+                    "analysis_level": "group",
+                    "file": f"{image_url_base}/collection-8836-animal-{i}.nii.gz",
+                    "number_of_subjects": 50,
+                }
+                for i in (5, 6)
+            ],
         ],
         "6348": [
             {
@@ -947,6 +958,8 @@ def test_convert_neurovault_to_dataset(kwargs, monkeypatch, tmp_path):
     dset_ids = {id_.split("-")[1] for id_ in dset.ids}
 
     assert study_ids == dset_ids
+    if "8836" in study_ids:
+        assert dset.metadata.sample_sizes.iloc[0] == [20]
 
     # check if images were downloaded and are unique
     if kwargs.get("map_type_conversion"):
