@@ -207,10 +207,11 @@ def test_MKDAChi2_fwe_null_method_default_and_label_permutation(testdata_cbma):
     )
 
 
-def test_MKDAChi2_random_foci_null_uses_the_drawn_foci():
-    """Random-foci permutations should build MA maps from the drawn foci."""
-    _, dset1 = create_coordinate_dataset(foci=3, sample_size=(20, 30), n_studies=12, seed=1)
-    _, dset2 = create_coordinate_dataset(foci=3, sample_size=(20, 30), n_studies=12, seed=2)
+@pytest.mark.parametrize("seed1,seed2", [(1, 2), (2, 1)])
+def test_MKDAChi2_random_foci_null_uses_the_drawn_foci(seed1, seed2):
+    """Random-foci permutations should build both groups' MA maps from the drawn foci."""
+    _, dset1 = create_coordinate_dataset(foci=3, sample_size=(20, 30), n_studies=12, seed=seed1)
+    _, dset2 = create_coordinate_dataset(foci=3, sample_size=(20, 30), n_studies=12, seed=seed2)
     meta = MKDAChi2(fwe_null_method="random-foci", random_state=0)
     results = meta.fit(dset1, dset2)
     corr = FWECorrector(method="montecarlo", n_iters=5, n_cores=1)
