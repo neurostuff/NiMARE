@@ -31,16 +31,15 @@ FIT_KWARGS = dict(
 )
 
 
-@pytest.fixture(scope="module")
-def studyset():
-    """Return a small simulated Studyset with two factors and two standardized covariates."""
+def _make_moderator_studyset(n_studies):
+    """Build a simulated Studyset with two factors and two standardized covariates."""
     from nimare.generate import create_coordinate_studyset
     from nimare.transforms import StandardizeField
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         _, studyset = create_coordinate_studyset(
-            foci=10, sample_size=(20, 40), n_studies=40, seed=11
+            foci=10, sample_size=(20, 40), n_studies=n_studies, seed=11
         )
     annotations = studyset.annotations_df.copy()
     n_rows = annotations.shape[0]
@@ -56,6 +55,24 @@ def studyset():
     # A Studyset is immutable, so the edited frame is attached to a new one.
     studyset = studyset.with_annotations_df(annotations, name="moderators", replace=True)
     return StandardizeField(fields=["sample_sizes", "avg_age"]).transform(studyset)
+
+
+@pytest.fixture(scope="module")
+def studyset():
+    """Return a small simulated Studyset with two factors and two standardized covariates."""
+    return _make_moderator_studyset(n_studies=40)
+
+
+@pytest.fixture(scope="module")
+def identifiable_studyset():
+    """Return a Studyset with enough experiments for a full-rank hc1 sandwich.
+
+    The ``s(diagnosis)`` spatial spline spans 22 basis columns per diagnosis level, so the
+    design carries 45 parameters. The hc1 finite-sample correction scales by n / (n - p) and
+    needs more experiments than parameters, so the 40-study fixture above leaves it
+    overspecified. Fifty studies keep the design identifiable while staying small.
+    """
+    return _make_moderator_studyset(n_studies=50)
 
 
 def _fit(formula, studyset, **overrides):
@@ -334,14 +351,14 @@ def test_result_reports_the_term_budget(studyset):
     assert "s(diagnosis)" in described and "total" in described
 
 
-def test_robust_statistics_are_available_from_the_result(studyset):
+def test_robust_statistics_are_available_from_the_result(identifiable_studyset):
     """``result.test(cov_type="sandwich")`` should give robust statistics end to end.
 
     Model-based standard errors assume the Poisson mean-variance relationship. Foci are
     overdispersed and correlated within an experiment, so the clustered sandwich is the safer
     default for real data, and it must be reachable without dropping to the model object.
     """
-    result = _fit("~ s(diagnosis) + standardized_sample_sizes", studyset)
+    result = _fit("~ s(diagnosis) + standardized_sample_sizes", identifiable_studyset)
 
     model_based = result.test("diagnosis[schizophrenia] = 0", name="m")
     robust = result.test(
@@ -353,9 +370,9 @@ def test_robust_statistics_are_available_from_the_result(studyset):
     assert not np.allclose(model_based.maps["z_m"], robust.maps["z_r"])
 
 
-def test_robust_scalar_contrast_differs_from_model_based(studyset):
+def test_robust_scalar_contrast_differs_from_model_based(identifiable_studyset):
     """The scalar path should honour the covariance option too."""
-    result = _fit("~ s(diagnosis) + standardized_sample_sizes", studyset)
+    result = _fit("~ s(diagnosis) + standardized_sample_sizes", identifiable_studyset)
 
     plain = result.test("standardized_sample_sizes = 0", name="p")
     robust = result.test(
