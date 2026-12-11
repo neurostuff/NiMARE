@@ -58,6 +58,34 @@ def test_gclda_symmetric(testdata_laird):
     assert isinstance(encoded_img, nib.Nifti1Image)
 
 
+def test_gclda_mirrored_covariance():
+    """Fit a reflected covariance and use it in the cached spatial PDFs."""
+    coords = np.array(
+        [[-1, 0, 0], [-2, 1, 0], [-3, 3, 2], [1, 2, 0], [4, 1, 2], [6, -2, 2]],
+        dtype=float,
+    )
+    counts = pd.DataFrame({"word": [3, 2]}, index=["a", "b"])
+    peaks = pd.DataFrame(coords, columns=["x", "y", "z"], index=["a"] * 3 + ["b"] * 3)
+    mask = nib.Nifti1Image(np.ones((3, 3, 3), dtype="uint8"), np.eye(4))
+    kwargs = dict(mask=mask, n_topics=1, n_regions=2, roi_size=4, dobs=5)
+    model = annotate.gclda.GCLDAModel(counts, peaks, symmetric_covariances=True, **kwargs)
+    model._update_regions()
+
+    reflection = np.array([-1, 1, 1])
+    sigma1, sigma2 = model.topics["regions_sigma"][0]
+    np.testing.assert_allclose(sigma1 * np.outer(reflection, reflection), sigma2)
+    reflected = coords.copy()
+    reflected[:3] *= reflection
+    np.testing.assert_allclose(sigma2, (6 * np.cov(reflected.T) + 5 * 4 * np.eye(3)) / 11)
+    np.testing.assert_allclose(
+        model._spatial_pdf(coords, 0, 0), model._spatial_pdf(coords * reflection, 0, 1)
+    )
+
+    model.fit(n_iters=1)
+    sigma1, sigma2 = model.topics["regions_sigma"][0]
+    np.testing.assert_allclose(sigma1 * np.outer(reflection, reflection), sigma2)
+
+
 def test_gclda_inv3_logdet_matches_lapack_and_is_symmetric():
     """Closed-form 3x3 inverse must agree with LAPACK and be exactly symmetric."""
     rng = np.random.default_rng(0)
