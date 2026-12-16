@@ -795,3 +795,21 @@ def test_z_to_nlogp_agrees_with_the_log_ndtr_route(tail):
         expected = stats.norm.logcdf(-z)
     assert np.all(np.isfinite(nlogp))
     assert np.allclose(nlogp, np.minimum(expected, 0.0), rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("sample_size", [1, 2, 3])
+def test_d_to_g_rejects_small_samples_for_variance(sample_size):
+    """The variance of Hedges' g is only defined for more than three participants."""
+    d = np.array([0.5])
+    N = np.array([sample_size])
+
+    with pytest.raises(ValueError, match="sample sizes"):
+        transforms.d_to_g(d, N, return_variance=True)
+
+
+def test_d_to_g_variance_is_valid_above_three():
+    """The smallest allowed sample size gives a finite, positive variance."""
+    _, g_var = transforms.d_to_g(np.array([0.5]), np.array([4]), return_variance=True)
+
+    assert np.all(np.isfinite(g_var))
+    assert np.all(g_var > 0)

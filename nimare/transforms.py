@@ -1367,7 +1367,17 @@ def d_to_g(d, N, return_variance=False):
     -------
     g_values : array_like
         Hedges' g
+    g_variance : array_like
+        Variance of Hedges' g. Only returned if ``return_variance`` is True.
+
+    Raises
+    ------
+    ValueError
+        If ``return_variance`` is True and any sample size is 3 or less.
     """
+    if return_variance and np.any(np.asarray(N) <= 3):
+        raise ValueError("The variance of Hedges' g requires sample sizes greater than 3.")
+
     # Calculate bias correction h(N)
     h = 1 - (3 / (4 * (N - 1) - 1))
 
