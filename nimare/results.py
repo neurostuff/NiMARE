@@ -205,9 +205,18 @@ class MetaResult(NiMAREBase):
             if not isinstance(map_, np.ndarray):
                 raise ValueError(f"Maps must be numpy arrays. '{map_name}' is a {type(map_)}")
 
+            # Ensure the map is at least 1D
             if map_.ndim != 1:
                 LGR.warning(f"Map '{map_name}' should be 1D, not {map_.ndim}D. Squeezing.")
-                map_ = np.squeeze(map_)
+                map_ = np.atleast_1d(np.squeeze(map_))
+
+            n_elements = getattr(self.masker, "n_elements_", None)
+
+            if n_elements is not None and map_.shape != (n_elements,):
+                raise ValueError(
+                    f"Map '{map_name}' has shape {map_.shape}, "
+                    f"but the masker expects ({n_elements},)."
+                )
             if map_name == "p" or map_name.startswith("p_"):
                 map_ = _clip_p_values(map_, dtype=DEFAULT_FLOAT_DTYPE)
             elif map_name.startswith("logp"):

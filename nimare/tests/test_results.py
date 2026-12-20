@@ -2,8 +2,10 @@
 
 import os
 
+import nibabel as nib
 import numpy as np
 import pytest
+from nilearn.maskers import NiftiLabelsMasker
 
 from nimare.correct import FDRCorrector, FWECorrector
 from nimare.diagnostics import Jackknife
@@ -106,3 +108,59 @@ def test_save_without_inputs_leaves_coordinate_results_alone(tmp_path, testdata_
 
     assert not any(isinstance(value, DroppedInput) for value in inputs.values())
     assert list(inputs["id"]) == list(result.estimator.inputs_["id"])
+
+
+def test_metaresult_rejects_incorrect_map_size():
+    """Reject maps that do not match the mask size."""
+    mask = nib.Nifti1Image(
+        np.ones((2, 2, 2), dtype=np.uint8),
+        np.eye(4),
+    )
+
+    with pytest.raises(ValueError):
+        MetaResult(
+            estimator=None,
+            mask=mask,
+            maps={"z": np.zeros(3)},
+        )
+
+
+@pytest.mark.parametrize("shape", [(8,), (1, 8), (8, 1)])
+def test_metaresult_accepts_valid_map_shapes(shape):
+    """Accept valid maps after squeezing singleton dimensions."""
+    mask = nib.Nifti1Image(
+        np.ones((2, 2, 2), dtype=np.uint8),
+        np.eye(4),
+    )
+
+    result = MetaResult(
+        estimator=None,
+        mask=mask,
+        maps={"z": np.zeros(shape)},
+    )
+
+    assert result.maps["z"].shape == (8,)
+
+
+def test_metaresult_validates_label_masker_shape():
+    """Validate map size against the number of regions."""
+    labels = np.ones((2, 2, 2), dtype=np.int16)
+    labels[1] = 2
+
+    label_img = nib.Nifti1Image(labels, np.eye(4))
+    masker = NiftiLabelsMasker(labels_img=label_img).fit()
+
+    result = MetaResult(
+        estimator=None,
+        mask=masker,
+        maps={"z": np.zeros(2)},
+    )
+
+    assert result.maps["z"].shape == (2,)
+
+    with pytest.raises(ValueError, match="but the masker expects"):
+        MetaResult(
+            estimator=None,
+            mask=masker,
+            maps={"z": np.zeros(8)},
+        )
