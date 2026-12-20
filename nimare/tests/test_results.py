@@ -5,7 +5,7 @@ import os
 import nibabel as nib
 import numpy as np
 import pytest
-from nilearn.maskers import NiftiLabelsMasker
+from nilearn.maskers import NiftiLabelsMasker, NiftiMapsMasker
 
 from nimare.correct import FDRCorrector, FWECorrector
 from nimare.diagnostics import Jackknife
@@ -164,3 +164,59 @@ def test_metaresult_validates_label_masker_shape():
             mask=masker,
             maps={"z": np.zeros(8)},
         )
+
+
+def test_metaresult_accepts_masked_atlas_map():
+    """Accept maps after excluded atlas regions are removed."""
+    atlas = np.zeros((3, 3, 3, 2))
+    atlas[0, :, :, 0] = 1
+    atlas[2, :, :, 1] = 1
+
+    mask = np.zeros((3, 3, 3), dtype=np.uint8)
+    mask[0, :, :] = 1
+
+    masker = NiftiMapsMasker(
+        maps_img=nib.Nifti1Image(atlas, np.eye(4)),
+        mask_img=nib.Nifti1Image(mask, np.eye(4)),
+        keep_masked_maps=False,
+    ).fit()
+
+    image = nib.Nifti1Image(np.ones((3, 3, 3)), np.eye(4))
+    values = masker.transform(image).reshape(-1)
+
+    assert values.size == 1
+
+    result = MetaResult(
+        estimator=None,
+        mask=masker,
+        maps={"z": values},
+    )
+
+    assert result.maps["z"].shape == (1,)
+
+    with pytest.raises(ValueError, match="but the masker expects"):
+        MetaResult(
+            estimator=None,
+            mask=masker,
+            maps={"z": np.zeros(2)},
+        )
+
+
+def test_metaresult_does_not_mutate_maps_on_failure():
+    """Preserve the caller's maps if validation fails."""
+    mask = nib.Nifti1Image(
+        np.ones((2, 2, 2), dtype=np.uint8),
+        np.eye(4),
+    )
+
+    original = np.zeros(8, dtype=np.float64)
+    maps = {"z": original, "invalid": np.zeros(3)}
+
+    with pytest.raises(ValueError):
+        MetaResult(
+            estimator=None,
+            mask=mask,
+            maps=maps,
+        )
+
+    assert maps["z"] is original

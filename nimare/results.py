@@ -8,6 +8,7 @@ import nibabel as nib
 import numpy as np
 import pandas as pd
 from nibabel.funcs import squeeze_image
+from nilearn.maskers import NiftiMapsMasker
 
 from nimare.base import NiMAREBase
 from nimare.utils import (
@@ -19,6 +20,30 @@ from nimare.utils import (
 )
 
 LGR = logging.getLogger(__name__)
+
+
+def _get_expected_map_size(masker):
+    """Return the expected map size when it can be determined."""
+    n_elements = getattr(masker, "n_elements_", None)
+
+    if not isinstance(masker, NiftiMapsMasker):
+        return n_elements
+
+    if masker.keep_masked_maps or masker.mask_img_ is None:
+        return n_elements
+
+    maps_img = masker.maps_img_
+    mask_img = masker.mask_img_
+
+    # A different spatial grid prevents a reliable count.
+    if maps_img.shape[:3] != mask_img.shape or not np.allclose(maps_img.affine, mask_img.affine):
+        return None
+
+    atlas = np.asanyarray(maps_img.dataobj)
+    mask = np.asanyarray(mask_img.dataobj) != 0
+    retained = np.any(atlas[mask] != 0, axis=0)
+
+    return int(np.count_nonzero(retained))
 
 
 class DroppedInput:
@@ -198,8 +223,10 @@ class MetaResult(NiMAREBase):
         self.diagnostics = [copy.deepcopy(diagnostic) for diagnostic in diagnostics]
         self.masker = get_masker(mask)
 
-        maps = maps or {}
+        maps = dict(maps or {})
         tables = tables or {}
+
+        n_elements = _get_expected_map_size(self.masker) if maps else None
 
         for map_name, map_ in maps.items():
             if not isinstance(map_, np.ndarray):
@@ -209,8 +236,6 @@ class MetaResult(NiMAREBase):
             if map_.ndim != 1:
                 LGR.warning(f"Map '{map_name}' should be 1D, not {map_.ndim}D. Squeezing.")
                 map_ = np.atleast_1d(np.squeeze(map_))
-
-            n_elements = getattr(self.masker, "n_elements_", None)
 
             if n_elements is not None and map_.shape != (n_elements,):
                 raise ValueError(
