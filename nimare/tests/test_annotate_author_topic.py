@@ -5,6 +5,7 @@ import warnings
 import nibabel as nib
 import numpy as np
 import pytest
+from nilearn.maskers import NiftiLabelsMasker, NiftiMasker
 
 from nimare.annotate import AuthorTopicModel
 from nimare.dataset import Dataset
@@ -195,15 +196,25 @@ def test_map_update_and_min_iter(simulated):
     assert late.n_iter_ == model.n_iter_ + 21
 
 
-def test_bootstrap_starts_from_the_fit(simulated):
-    """A one-iteration refit stays near the full-data solution it starts from."""
+def test_bootstrap_resamples_studies_from_the_fit(simulated, monkeypatch):
+    """Each refit starts at the solution and weights analyses by their study's draw count."""
     _, model = simulated
-    saved = model.bootstrap_theta_
+    assert model.bootstrap_converged_.shape == (20,) and model.bootstrap_converged_.all()
+    assert model.bootstrap_theta_.std(axis=0).max() > 1e-3  # the replicates differ
+    saved = model.bootstrap_theta_, model.bootstrap_converged_
+    calls, em = [], model._em
+    monkeypatch.setattr(model, "_em", lambda t, w, m: calls.append((t, w)) or em(t, w, m))
     try:
         model.bootstrap(n_boot=3, max_iter=1, random_state=0)
         assert np.abs(model.bootstrap_theta_ - model.theta_.to_numpy()).max() < 0.1
     finally:
-        model.bootstrap_theta_ = saved
+        model.bootstrap_theta_, model.bootstrap_converged_ = saved
+    studies, inv = np.unique(model._study, return_inverse=True)
+    rng = np.random.default_rng(0)
+    for theta0, weights in calls:
+        draws = rng.multinomial(len(studies), np.full(len(studies), 1.0 / len(studies)))
+        np.testing.assert_array_equal(theta0, model.theta_.to_numpy())
+        np.testing.assert_array_equal(weights, model._weights * draws[inv])
 
 
 def test_enrichment_weights_reference_by_counts():
@@ -325,10 +336,10 @@ def test_errors(simulated):
     model = AuthorTopicModel(_maps(), feature_group="cons").fit(studyset)
     with pytest.raises(ValueError, match="bootstrap"):
         model.assignments()
-    with pytest.raises(ValueError, match="theta_init"):
-        model.fit(studyset, theta_init=np.ones((1, 1)))
     with pytest.raises(KeyError, match="typo"):
         model.enrichment(labels=["a", "typo"])
+    with pytest.raises(ValueError, match="theta_init"):
+        model.fit(studyset, theta_init=np.ones((1, 1)))
     with pytest.raises(ValueError, match="tol"):
         AuthorTopicModel(_maps(), tol=None)
     with pytest.raises(ValueError, match="cycle"):
@@ -339,6 +350,64 @@ def test_errors(simulated):
         AuthorTopicModel(_maps(), feature_group="cons", nuisance_gates={"mod__audio": ["a"]}).fit(
             studyset
         )
+    model.fit(studyset)
+    negative = model.theta_.to_numpy().copy()
+    negative[0, 0] = -1e-3  # rows still sum to more than zero
+    with pytest.raises(ValueError, match="theta_init"):
+        model.fit(studyset, theta_init=negative)
+    # A failed refit leaves no results from the earlier fit behind.
+    assert not hasattr(model, "theta_") and not hasattr(model, "bootstrap_theta_")
+    with pytest.raises(ValueError, match="map_labels"):
+        AuthorTopicModel(_maps(), map_labels=["m", "m", "flat"], feature_group="cons").fit(
+            studyset
+        )
+    with pytest.raises(ValueError, match="map_labels"):
+        AuthorTopicModel(_maps(), map_labels=["m", "n", "flat"], feature_group="cons").fit(
+            studyset
+        )
+    ids = studyset.annotations_df["id"]
+    with pytest.raises(ValueError, match="non-negative"):
+        bad = dict.fromkeys(ids, -1.0)
+        AuthorTopicModel(_maps(), feature_group="cons", weighting=bad).fit(studyset)
+    with pytest.raises(ValueError, match="P\\(map\\)"):
+        AuthorTopicModel(_maps(), feature_group="cons", reference_exclude=["a", "b"]).fit(
+            studyset
+        ).enrichment(labels=["a"])
+    labels_masker = NiftiLabelsMasker(nib.Nifti1Image(np.ones(SHAPE, "int8"), AFFINE)).fit()
+    with pytest.raises(ValueError, match="voxelwise"):
+        AuthorTopicModel(_maps(), masker=labels_masker, feature_group="cons").fit(studyset)
+
+
+def test_annotation_checks(simulated, caplog):
+    """Reserved and string labels, unknown gates, and masker preprocessing are handled."""
+    studyset, model = simulated
+
+    def one(labels):
+        coords = {"space": "MNI", "x": [0.0], "y": [2.0], "z": [2.0]}
+        return {"x": {"contrasts": {"c0": {"coords": coords, "labels": labels}}}}
+
+    reserved = _studyset(n_studies=4, n_peaks=3, extra=one({"cons__unlabeled": 1.0}))
+    with pytest.raises(ValueError, match="reserved"):
+        AuthorTopicModel(_maps(), feature_group="cons").fit(reserved)
+    text = _studyset(n_studies=4, n_peaks=3, extra=one({"cons__note": "see text"}))
+    fitted = AuthorTopicModel(_maps(), feature_group="cons", max_iter=2).fit(text)
+    assert "note" not in fitted.authors_.index  # string columns are skipped by default
+    with pytest.raises(ValueError, match="numeric"):
+        AuthorTopicModel(_maps(), feature_group="cons", features=["a", "note"]).fit(text)
+    with caplog.at_level("WARNING", logger="nimare.annotate.author_topic"):
+        AuthorTopicModel(
+            _maps(),
+            feature_group="cons",
+            nuisance=["mod__visual"],
+            nuisance_gates={"mod__visual": ["vison"]},
+            max_iter=2,
+        ).fit(studyset)
+    assert "vison" in caplog.text
+    # Only the masker's mask is used: its preprocessing does not change the maps.
+    standardizing = NiftiMasker(studyset.masker.mask_img_, standardize="zscore_sample").fit()
+    other = AuthorTopicModel(_maps(), masker=standardizing, feature_group="cons", max_iter=2)
+    other.fit(studyset)
+    np.testing.assert_array_equal(other.beta_, model.beta_)
 
 
 def test_torch_estep_matches_numpy(simulated):

@@ -19,6 +19,16 @@ _TRANSFORMS = {
     "relu2": lambda z: np.maximum(z, 0) ** 2,
 }
 _BETA_FLOOR = 1e-12
+UNLABELED = "unlabeled"
+_FIT_ATTRS = (
+    "theta_",
+    "counts_",
+    "loglik_",
+    "n_iter_",
+    "converged_",
+    "bootstrap_theta_",
+    "bootstrap_converged_",
+)
 
 
 class AuthorTopicModel(NiMAREBase):
@@ -38,8 +48,10 @@ class AuthorTopicModel(NiMAREBase):
     maps : img_like, :obj:`list` of img_like, or (n_maps, n_voxels) :obj:`numpy.ndarray`
         The fixed spatial maps, as a 4D image, a list of 3D images, or an array of values in
         the masker's voxels. Images are sampled with the masker.
-    masker : img_like or nilearn Masker, optional
-        Mask defining the voxels. Default is the masker of the collection passed to :meth:`fit`.
+    masker : img_like or nilearn NiftiMasker, optional
+        Mask defining the voxels. Only the masker's mask is used: maps are sampled without its
+        preprocessing (standardization, smoothing...). Region maskers are not supported.
+        Default is the masker of the collection passed to :meth:`fit`.
     map_labels : :obj:`list` of :obj:`str`, optional
         One name per map. Default is ``component_1``, ``component_2``, ...
     transform : {"relu2", "relu"} or callable, optional
@@ -80,8 +92,9 @@ class AuthorTopicModel(NiMAREBase):
         Default is 0.1.
     weighting : {"study", None} or :obj:`dict`, optional
         Weight of each analysis. ``"study"`` (default) gives each analysis
-        ``1 / (number of analyses of its study)``; None gives each analysis 1;
-        a dict maps analysis id to weight.
+        ``1 / (number of analyses of its study with peaks)``, so each study carries a total
+        weight of one; None gives each analysis 1; a dict maps analysis id to a finite,
+        non-negative weight. Analyses without peaks are left out of the model.
     max_iter : :obj:`int`, optional
         Maximum number of EM iterations. Default is 1000.
     tol : :obj:`float` or None, optional
@@ -94,8 +107,9 @@ class AuthorTopicModel(NiMAREBase):
         matter. When EM converges slowly the remaining distance to the solution can be much
         larger than ``theta_tol`` (about 100 times on a large meta-analytic database).
     min_iter : :obj:`int`, optional
-        Minimum number of EM iterations. Default is 10. EM stops after ``min_iter`` iterations
-        once every criterion that is set holds, or after ``max_iter`` iterations.
+        Number of EM iterations before the stopping criteria are first checked. Default is 10.
+        EM then stops at the first iteration where every criterion that is set holds, or after
+        ``max_iter`` iterations.
     random_state : :obj:`int` or None, optional
         Seed for the random starting profiles. Default is 0.
     chunk_size : :obj:`int`, optional
@@ -109,8 +123,8 @@ class AuthorTopicModel(NiMAREBase):
     ----------
     authors_ : :class:`pandas.DataFrame`
         One row per author: ``kind`` (``"label"``, ``"nuisance"`` or ``"other"``),
-        ``in_reference``, ``n_studies`` (studies with an analysis carrying the author) and
-        ``parents``.
+        ``in_reference``, ``n_studies`` (studies with an analysis that has peaks and carries the
+        author) and ``parents``.
     components_ : :obj:`list` of :obj:`str`
         Component names: ``map_labels`` and, if requested, ``"flat"``.
     beta_ : (n_components, n_voxels) :obj:`numpy.ndarray`
@@ -127,6 +141,8 @@ class AuthorTopicModel(NiMAREBase):
         Whether EM met its stopping criteria before ``max_iter``.
     bootstrap_theta_ : (n_boot, n_authors, n_components) :obj:`numpy.ndarray`
         Set by :meth:`bootstrap`.
+    bootstrap_converged_ : (n_boot,) :obj:`numpy.ndarray` of :obj:`bool`
+        Whether each bootstrap refit met the stopping criteria before its ``max_iter``.
 
     Notes
     -----
@@ -210,15 +226,16 @@ class AuthorTopicModel(NiMAREBase):
         self.device = device
 
     # ------------------------------------------------------------------ inputs
-    def _make_beta(self, masker):
+    def _make_beta(self, mask_img):
         maps = self.maps
         if isinstance(maps, np.ndarray) and maps.ndim == 2:
             values = maps.astype(np.float64)
         else:
             if isinstance(maps, (list, tuple)):
                 maps = [nib.load(m) if isinstance(m, str) else m for m in maps]
-            values = np.atleast_2d(np.asarray(masker.transform(maps), dtype=np.float64))
-        n_vox = int(masker.mask_img_.get_fdata().astype(bool).sum())
+            sampler = get_masker(mask_img)  # the mask alone, with no preprocessing
+            values = np.atleast_2d(np.asarray(sampler.transform(maps), dtype=np.float64))
+        n_vox = int(mask_img.get_fdata().astype(bool).sum())
         if values.shape[1] != n_vox:
             raise ValueError(f"maps have {values.shape[1]} voxels; the mask has {n_vox}.")
         fn = self.transform if callable(self.transform) else _TRANSFORMS[self.transform]
@@ -231,12 +248,14 @@ class AuthorTopicModel(NiMAREBase):
             names = [f"component_{i + 1}" for i in range(len(beta))]
         if len(names) != len(beta):
             raise ValueError(f"{len(names)} map_labels for {len(beta)} maps.")
+        if len(set(names)) != len(names) or (self.flat_component and "flat" in names):
+            raise ValueError('map_labels must be unique and, with flat_component, not "flat".')
         if self.flat_component:
             beta = np.vstack([beta, np.full((1, n_vox), 1.0 / n_vox)])
             names = names + ["flat"]
         return beta + _BETA_FLOOR, names, len(names) - int(self.flat_component)
 
-    def _label_columns(self, columns):
+    def _label_columns(self, columns, numeric):
         group = self.feature_group
         if group is not None and not group.endswith("__"):
             group += "__"
@@ -247,6 +266,10 @@ class AuthorTopicModel(NiMAREBase):
             wanted = set(self.features)
             cols = [c for c in cols if c in wanted or (group and c[len(group) :] in wanted)]
         cols = [c for c in cols if c not in set(self.nuisance or [])]
+        if self.features is None:
+            cols = [c for c in cols if c in numeric]
+        elif set(cols) - numeric:
+            raise ValueError(f"Label columns must be numeric: {sorted(set(cols) - numeric)}")
         if not cols:
             raise ValueError("No label columns found in the collection's annotations.")
         names = [c[len(group) :] if group else c for c in cols]
@@ -268,10 +291,12 @@ class AuthorTopicModel(NiMAREBase):
         masker = get_masker(self.masker) if self.masker is not None else studyset.masker
         if masker is None:
             raise ValueError("A masker is required.")
-        beta, comp_names, n_maps = self._make_beta(masker)
+        mask_img = getattr(masker, "mask_img_", None)
+        if mask_img is None:
+            raise ValueError("AuthorTopicModel needs a voxelwise masker with a fitted mask_img_.")
+        beta, comp_names, n_maps = self._make_beta(mask_img)
 
         # Peaks -> nearest voxel of the mask.
-        mask_img = masker.mask_img_
         ijk = np.argwhere(mask_img.get_fdata().astype(bool))
         vox_xyz = nib.affines.apply_affine(mask_img.affine, ijk)
         block = studyset.coordinate_block()
@@ -281,11 +306,18 @@ class AuthorTopicModel(NiMAREBase):
         has_peaks = sizes > 0
 
         ann = studyset.annotations_df.set_index("id")
-        label_cols, label_names = self._label_columns(ann.columns)
+        numeric = {c for c in ann.columns if pd.api.types.is_numeric_dtype(ann[c])}
+        label_cols, label_names = self._label_columns(ann.columns, numeric)
+        if UNLABELED in label_names:
+            raise ValueError(f'"{UNLABELED}" is reserved for analyses with no label.')
         nuis_cols = list(self.nuisance or [])
         missing = [c for c in nuis_cols if c not in ann.columns]
         if missing:
             raise ValueError(f"Nuisance columns not in the annotations: {missing}")
+        if set(nuis_cols) - numeric:
+            raise ValueError(
+                f"Nuisance columns must be numeric: {sorted(set(nuis_cols) - numeric)}"
+            )
         ann = ann.reindex(keys)
         lab = ann[label_cols].fillna(0).to_numpy(dtype=float) >= self.label_threshold
         nui = ann[nuis_cols].fillna(0).to_numpy(dtype=float) >= self.label_threshold
@@ -306,14 +338,17 @@ class AuthorTopicModel(NiMAREBase):
             raise ValueError(f"hierarchy has a cycle through {cyclic}")
 
         gates = {k: set(v) for k, v in (self.nuisance_gates or {}).items()}
+        known = set(label_names) | set(parents) | {p for ps in parents.values() for p in ps}
+        unknown = sorted({g for v in gates.values() for g in v} - known)
+        if unknown:
+            LGR.warning(f"nuisance_gates labels not among the labels or hierarchy: {unknown}")
         if set(gates) - set(nuis_cols):
             extra = sorted(set(gates) - set(nuis_cols))
             raise ValueError(f"nuisance_gates names columns not in nuisance: {extra}")
-        unlabeled = "unlabeled"
         doc_authors = []
         for d in range(len(keys)):
             labs = [label_names[j] for j in np.flatnonzero(lab[d])]
-            authors = labs or [unlabeled]
+            authors = labs or [UNLABELED]
             closure = set(labs)
             for name in labs:
                 closure |= ancestors(name)
@@ -354,6 +389,8 @@ class AuthorTopicModel(NiMAREBase):
             weights = np.ones(len(keep))
         elif isinstance(self.weighting, dict):
             weights = np.array([float(self.weighting[k]) for k in keys[keep]])
+            if not (np.isfinite(weights) & (weights >= 0)).all():
+                raise ValueError("Analysis weights must be finite and non-negative.")
         else:
             raise ValueError("weighting must be 'study', None or a dict.")
 
@@ -400,6 +437,8 @@ class AuthorTopicModel(NiMAREBase):
         -------
         self
         """
+        for attr in _FIT_ATTRS:  # a failed refit must not leave the previous results
+            self.__dict__.pop(attr, None)
         self._build(collection)
         n_auth, n_comp = len(self.authors_), len(self.components_)
         if theta_init is None:
@@ -409,15 +448,23 @@ class AuthorTopicModel(NiMAREBase):
             theta0 = theta_init.reindex(self.authors_.index)[self.components_].to_numpy(float)
         else:
             theta0 = np.asarray(theta_init, dtype=float)
-        if theta0.shape != (n_auth, n_comp) or not np.isfinite(theta0).all():
-            raise ValueError(f"theta_init must be finite with shape {(n_auth, n_comp)}.")
+        if (
+            theta0.shape != (n_auth, n_comp)
+            or not np.isfinite(theta0).all()
+            or (theta0 < 0).any()
+            or not (theta0.sum(1) > 0).all()
+        ):
+            raise ValueError(
+                f"theta_init must be finite and non-negative, with shape {(n_auth, n_comp)} "
+                "and a positive sum in every row."
+            )
         theta, n, ll, its, converged = self._em(theta0, self._weights, self.max_iter)
         if not converged:
             LGR.warning(f"EM stopped at max_iter={self.max_iter} before converging.")
         self.theta_ = pd.DataFrame(theta, index=self.authors_.index, columns=self.components_)
         self.counts_ = pd.DataFrame(n, index=self.authors_.index, columns=self.components_)
         self.loglik_, self.n_iter_, self.converged_ = ll, its, converged
-        self.bootstrap_theta_ = None
+        self.bootstrap_theta_ = self.bootstrap_converged_ = None
         return self
 
     def _em(self, theta, weights, max_iter):
@@ -464,15 +511,17 @@ class AuthorTopicModel(NiMAREBase):
         studies, inv = np.unique(self._study, return_inverse=True)
         theta0 = self.theta_.to_numpy()
         out = np.empty((n_boot,) + theta0.shape)
-        n_unconverged = 0
+        converged = np.zeros(n_boot, bool)
         for b in range(n_boot):
             draws = rng.multinomial(len(studies), np.full(len(studies), 1.0 / len(studies)))
-            out[b], *_, converged = self._em(theta0, self._weights * draws[inv], max_iter)
-            n_unconverged += not converged
+            out[b], *_, converged[b] = self._em(theta0, self._weights * draws[inv], max_iter)
             LGR.debug(f"bootstrap refit {b + 1}/{n_boot}")
-        if n_unconverged:
-            LGR.info(f"{n_unconverged}/{n_boot} bootstrap refits stopped at max_iter={max_iter}.")
-        self.bootstrap_theta_ = out
+        if not converged.all():
+            LGR.warning(
+                f"{(~converged).sum()}/{n_boot} bootstrap refits stopped at max_iter={max_iter} "
+                "before converging (see bootstrap_converged_)."
+            )
+        self.bootstrap_theta_, self.bootstrap_converged_ = out, converged
         return self
 
     # ----------------------------------------------------------------- outputs
@@ -485,6 +534,8 @@ class AuthorTopicModel(NiMAREBase):
         K = self.n_maps_
         n = self.counts_.to_numpy()
         ref_rows = np.flatnonzero(self.authors_["in_reference"].to_numpy() & (n.sum(1) > 0))
+        if not len(ref_rows):
+            raise ValueError("No reference label has peaks, so P(map) is undefined.")
         p_ref = theta[ref_rows, :K] / theta[ref_rows, :K].sum(1, keepdims=True)
         w = n[ref_rows].sum(1)
         ref = (w @ p_ref) / w.sum()
