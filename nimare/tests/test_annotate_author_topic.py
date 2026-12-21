@@ -126,6 +126,12 @@ def test_assignments(simulated):
     assert (tab["lower"] <= tab["enrichment"]).all() and (tab["enrichment"] <= tab["upper"]).all()
     assert tab.loc[("a", "map_1"), "n_studies"] == 60
     np.testing.assert_allclose(tab.groupby("map")["p_label_given_map"].sum(), 1.0)
+    # Firm assignments are a subset of assignments, whatever the threshold.
+    assert model.assignments(firm_lower=0)["firm"].equals(tab["assigned"].reset_index(drop=True))
+    # P(label | map) is the label's share of all reference peaks in the map.
+    only_a = model.assignments(labels=["a"]).set_index("map")["p_label_given_map"]
+    n = model.counts_.loc[["a", "b"], ["map_1", "map_2", "map_3"]]
+    np.testing.assert_allclose(only_a, n.loc["a"] / n.sum())
     assert model.bootstrap_theta_.shape == (20, 3, 4)
 
 
@@ -153,6 +159,66 @@ def test_fixed_point(simulated):
         _maps(), feature_group="cons", nuisance=["mod__visual"], min_iter=0, max_iter=5
     ).fit(studyset, theta_init=model.theta_.to_numpy())
     np.testing.assert_allclose(again.theta_.to_numpy(), model.theta_.to_numpy(), atol=1e-4)
+
+
+def test_theta_stopping_rule(simulated, caplog):
+    """The profile criterion stops EM within about theta_tol of the converged profiles."""
+    studyset, model = simulated
+    kw = dict(feature_group="cons", nuisance=["mod__visual"])
+    with caplog.at_level("WARNING", logger="nimare.annotate.author_topic"):
+        ref = AuthorTopicModel(_maps(), tol=0, max_iter=2000, **kw).fit(studyset)
+    assert not ref.converged_ and ref.n_iter_ == 2000 and "max_iter" in caplog.text
+    assert model.converged_
+    gap, iters = {}, {}
+    for theta_tol in (1e-6, 1e-8):
+        fit = AuthorTopicModel(_maps(), tol=None, theta_tol=theta_tol, **kw).fit(studyset)
+        assert fit.converged_ and fit.n_iter_ > model.n_iter_
+        iters[theta_tol] = fit.n_iter_
+        gap[theta_tol] = np.abs(fit.theta_.to_numpy() - ref.theta_.to_numpy()).max()
+        assert gap[theta_tol] < 10 * theta_tol
+    assert np.abs(model.theta_.to_numpy() - ref.theta_.to_numpy()).max() > gap[1e-6]
+    # With both criteria set, EM runs until both hold.
+    both = AuthorTopicModel(_maps(), theta_tol=1e-8, **kw).fit(studyset)
+    assert both.n_iter_ == max(model.n_iter_, iters[1e-8])
+
+
+def test_map_update_and_min_iter(simulated):
+    """At convergence theta is the normalized counts plus prior plus alpha; min_iter is honored."""
+    studyset, model = simulated
+    kw = dict(feature_group="cons", nuisance=["mod__visual"])
+    fit = AuthorTopicModel(_maps(), alpha=0.5, tol=None, theta_tol=1e-10, **kw).fit(studyset)
+    n = fit.counts_.to_numpy()
+    expected = n + 0.5 + fit.s * fit._prior(n, fit.s)
+    expected /= expected.sum(1, keepdims=True)
+    np.testing.assert_allclose(fit.theta_.to_numpy(), expected, atol=1e-8)
+    late = AuthorTopicModel(_maps(), min_iter=model.n_iter_ + 20, **kw).fit(studyset)
+    assert late.n_iter_ == model.n_iter_ + 21
+
+
+def test_bootstrap_starts_from_the_fit(simulated):
+    """A one-iteration refit stays near the full-data solution it starts from."""
+    _, model = simulated
+    saved = model.bootstrap_theta_
+    try:
+        model.bootstrap(n_boot=3, max_iter=1, random_state=0)
+        assert np.abs(model.bootstrap_theta_ - model.theta_.to_numpy()).max() < 0.1
+    finally:
+        model.bootstrap_theta_ = saved
+
+
+def test_enrichment_weights_reference_by_counts():
+    """P(k) weights each reference label by its expected peaks."""
+    studyset = _studyset(n_studies=20)
+    ids = studyset.annotations_df["id"]
+    weights = dict(zip(ids, np.random.default_rng(3).uniform(0.1, 3.0, len(ids))))
+    model = AuthorTopicModel(
+        _maps(), feature_group="cons", nuisance=["mod__visual"], weighting=weights
+    ).fit(studyset)
+    theta = model.theta_.loc[["a", "b"]].to_numpy()[:, :3]
+    p = theta / theta.sum(1, keepdims=True)
+    w = model.counts_.loc[["a", "b"]].sum(axis=1).to_numpy()
+    assert abs(w[0] - w[1]) > 0.05 * w.sum()
+    np.testing.assert_allclose(model.enrichment().to_numpy(), p / (w @ p / w.sum()))
 
 
 def test_hierarchy_pulls_sparse_label_toward_its_parent():
@@ -261,6 +327,18 @@ def test_errors(simulated):
         model.assignments()
     with pytest.raises(ValueError, match="theta_init"):
         model.fit(studyset, theta_init=np.ones((1, 1)))
+    with pytest.raises(KeyError, match="typo"):
+        model.enrichment(labels=["a", "typo"])
+    with pytest.raises(ValueError, match="tol"):
+        AuthorTopicModel(_maps(), tol=None)
+    with pytest.raises(ValueError, match="cycle"):
+        AuthorTopicModel(_maps(), feature_group="cons", hierarchy={"a": ["p"], "p": ["a"]}).fit(
+            studyset
+        )
+    with pytest.raises(ValueError, match="mod__audio"):
+        AuthorTopicModel(_maps(), feature_group="cons", nuisance_gates={"mod__audio": ["a"]}).fit(
+            studyset
+        )
 
 
 def test_torch_estep_matches_numpy(simulated):
@@ -293,3 +371,7 @@ def test_backoff_prior_known_values():
     np.testing.assert_allclose(got[1], (bar_r + bar_q) / 2)
     np.testing.assert_allclose(got[2], [5 / 6, 1 / 6])
     np.testing.assert_allclose(got[3], [5 / 6, 1 / 6])
+    # Roots back off to the reference-label mixture; other authors to the mixture of all.
+    prior = _BackoffPrior([[], []], [True, False], base_pseudocount=0.0)
+    got = prior(np.array([[3.0, 1.0], [0.0, 4.0]]), 2.0)
+    np.testing.assert_allclose(got, [[0.75, 0.25], [0.375, 0.625]])

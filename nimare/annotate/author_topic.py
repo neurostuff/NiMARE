@@ -84,10 +84,17 @@ class AuthorTopicModel(NiMAREBase):
         a dict maps analysis id to weight.
     max_iter : :obj:`int`, optional
         Maximum number of EM iterations. Default is 1000.
-    tol : :obj:`float`, optional
-        EM stops when the relative change in log-likelihood is below this. Default is 1e-7.
+    tol : :obj:`float` or None, optional
+        Log-likelihood criterion: the relative change in log-likelihood between iterations is
+        below this. Default is 1e-7. None drops this criterion.
+    theta_tol : :obj:`float` or None, optional
+        Profile criterion: the largest change in any element of ``theta`` between iterations is
+        below this. Default is None, no profile criterion. The log-likelihood can settle while
+        the profiles of authors with few peaks are still moving; set this (for example 1e-6)
+        when those profiles matter.
     min_iter : :obj:`int`, optional
-        Minimum number of EM iterations. Default is 10.
+        Minimum number of EM iterations. Default is 10. EM stops after ``min_iter`` iterations
+        once every criterion that is set holds, or after ``max_iter`` iterations.
     random_state : :obj:`int` or None, optional
         Seed for the random starting profiles. Default is 0.
     chunk_size : :obj:`int`, optional
@@ -115,6 +122,8 @@ class AuthorTopicModel(NiMAREBase):
         Weighted log-likelihood of the peaks at the solution.
     n_iter_ : :obj:`int`
         Number of EM iterations.
+    converged_ : :obj:`bool`
+        Whether EM met its stopping criteria before ``max_iter``.
     bootstrap_theta_ : (n_boot, n_authors, n_components) :obj:`numpy.ndarray`
         Set by :meth:`bootstrap`.
 
@@ -163,6 +172,7 @@ class AuthorTopicModel(NiMAREBase):
         weighting="study",
         max_iter=1000,
         tol=1e-7,
+        theta_tol=None,
         min_iter=10,
         random_state=0,
         chunk_size=100000,
@@ -172,6 +182,8 @@ class AuthorTopicModel(NiMAREBase):
             raise ValueError(f"transform must be one of {sorted(_TRANSFORMS)} or a callable.")
         if s < 0 or alpha < 0 or base_pseudocount < 0:
             raise ValueError("s, alpha and base_pseudocount must be non-negative.")
+        if tol is None and theta_tol is None:
+            raise ValueError("Set tol, theta_tol or both.")
         self.maps = maps
         self.masker = masker
         self.map_labels = map_labels
@@ -190,6 +202,7 @@ class AuthorTopicModel(NiMAREBase):
         self.weighting = weighting
         self.max_iter = max_iter
         self.tol = tol
+        self.theta_tol = theta_tol
         self.min_iter = min_iter
         self.random_state = random_state
         self.chunk_size = chunk_size
@@ -287,7 +300,14 @@ class AuthorTopicModel(NiMAREBase):
                     ancestors(p, seen)
             return seen
 
+        cyclic = sorted(name for name in parents if name in ancestors(name))
+        if cyclic:
+            raise ValueError(f"hierarchy has a cycle through {cyclic}")
+
         gates = {k: set(v) for k, v in (self.nuisance_gates or {}).items()}
+        if set(gates) - set(nuis_cols):
+            extra = sorted(set(gates) - set(nuis_cols))
+            raise ValueError(f"nuisance_gates names columns not in nuisance: {extra}")
         unlabeled = "unlabeled"
         doc_authors = []
         for d in range(len(keys)):
@@ -390,34 +410,40 @@ class AuthorTopicModel(NiMAREBase):
             theta0 = np.asarray(theta_init, dtype=float)
         if theta0.shape != (n_auth, n_comp) or not np.isfinite(theta0).all():
             raise ValueError(f"theta_init must be finite with shape {(n_auth, n_comp)}.")
-        theta, n, ll, its = self._em(theta0, self._weights, self.max_iter)
+        theta, n, ll, its, converged = self._em(theta0, self._weights, self.max_iter)
+        if not converged:
+            LGR.warning(f"EM stopped at max_iter={self.max_iter} before converging.")
         self.theta_ = pd.DataFrame(theta, index=self.authors_.index, columns=self.components_)
         self.counts_ = pd.DataFrame(n, index=self.authors_.index, columns=self.components_)
-        self.loglik_, self.n_iter_ = ll, its
+        self.loglik_, self.n_iter_, self.converged_ = ll, its, converged
         self.bootstrap_theta_ = None
         return self
 
     def _em(self, theta, weights, max_iter):
         theta = theta / theta.sum(1, keepdims=True)
         prev = -np.inf
-        it = 0
-        for it in range(max_iter):
+        its, converged = 0, False
+        while its < max_iter and not converged:
             n, ll = self._engine.estep(theta, weights)
             th = n + self.alpha
             if self.s > 0:
                 th = th + self.s * self._prior(n, self.s)
-            theta = th / th.sum(1, keepdims=True)
-            if it >= self.min_iter and abs(ll - prev) < self.tol * abs(ll):
-                break
-            prev = ll
+            th /= th.sum(1, keepdims=True)
+            converged = its >= self.min_iter
+            if self.tol is not None:
+                converged &= abs(ll - prev) < self.tol * abs(ll)
+            if self.theta_tol is not None:
+                converged &= np.abs(th - theta).max() < self.theta_tol
+            theta, prev, its = th, ll, its + 1
         n, ll = self._engine.estep(theta, weights)
-        return theta, n, ll, it + 1
+        return theta, n, ll, its, converged
 
     def bootstrap(self, n_boot=200, max_iter=150, random_state=None):
         """Refit the model to studies resampled with replacement.
 
-        Each refit starts from the full-data solution. Studies drawn more than once have their
-        analyses' weights multiplied by the number of draws.
+        Each refit starts from the full-data solution and uses the model's stopping criteria.
+        Studies drawn more than once have their analyses' weights multiplied by the number of
+        draws.
 
         Parameters
         ----------
@@ -437,10 +463,14 @@ class AuthorTopicModel(NiMAREBase):
         studies, inv = np.unique(self._study, return_inverse=True)
         theta0 = self.theta_.to_numpy()
         out = np.empty((n_boot,) + theta0.shape)
+        n_unconverged = 0
         for b in range(n_boot):
             draws = rng.multinomial(len(studies), np.full(len(studies), 1.0 / len(studies)))
-            out[b] = self._em(theta0, self._weights * draws[inv], max_iter)[0]
+            out[b], *_, converged = self._em(theta0, self._weights * draws[inv], max_iter)
+            n_unconverged += not converged
             LGR.debug(f"bootstrap refit {b + 1}/{n_boot}")
+        if n_unconverged:
+            LGR.info(f"{n_unconverged}/{n_boot} bootstrap refits stopped at max_iter={max_iter}.")
         self.bootstrap_theta_ = out
         return self
 
@@ -464,7 +494,11 @@ class AuthorTopicModel(NiMAREBase):
         a = self.authors_
         if labels is None:
             labels = a.index[a["in_reference"] & (a["n_studies"] > 0)]
-        return list(labels), a.index.get_indexer(list(labels))
+        labels = list(labels)
+        rows = a.index.get_indexer(labels)
+        if (rows < 0).any():
+            raise KeyError(f"Not authors: {[x for x, r in zip(labels, rows) if r < 0]}")
+        return labels, rows
 
     def enrichment(self, labels=None):
         """Return the enrichment of each map for each label.
