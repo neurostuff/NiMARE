@@ -90,8 +90,9 @@ class AuthorTopicModel(NiMAREBase):
     theta_tol : :obj:`float` or None, optional
         Profile criterion: the largest change in any element of ``theta`` between iterations is
         below this. Default is None, no profile criterion. The log-likelihood can settle while
-        the profiles of authors with few peaks are still moving; set this (for example 1e-6)
-        when those profiles matter.
+        the profiles of authors with few peaks are still moving; set this when those profiles
+        matter. When EM converges slowly the remaining distance to the solution can be much
+        larger than ``theta_tol`` (about 100 times on a large meta-analytic database).
     min_iter : :obj:`int`, optional
         Minimum number of EM iterations. Default is 10. EM stops after ``min_iter`` iterations
         once every criterion that is set holds, or after ``max_iter`` iterations.
