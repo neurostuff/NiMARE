@@ -8,6 +8,7 @@ import pytest
 from nilearn.maskers import NiftiLabelsMasker, NiftiMasker
 
 from nimare.annotate import AuthorTopicModel
+from nimare.annotate.author_topic import _TorchEStep
 from nimare.dataset import Dataset
 from nimare.nimads import Studyset
 
@@ -422,6 +423,7 @@ def test_torch_estep_matches_numpy(simulated):
         device="cpu",
         chunk_size=300,
     ).fit(studyset)
+    assert isinstance(other._engine, _TorchEStep) and len(other._engine.chunks) > 1
     np.testing.assert_allclose(other.theta_.to_numpy(), model.theta_.to_numpy(), atol=1e-4)
     assert other.loglik_ == pytest.approx(model.loglik_, rel=1e-5)
 
