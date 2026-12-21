@@ -101,6 +101,7 @@ For more information about the components of coordinate-based meta-analysis in N
    :toctree: generated/
    :template: module.rst
 
+   annotate.author_topic
    annotate.cogat
    annotate.gclda
    annotate.lda
