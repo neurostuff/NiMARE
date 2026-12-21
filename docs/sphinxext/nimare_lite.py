@@ -18,9 +18,7 @@ import os
 import py_compile
 import re
 import shutil
-import subprocess
 import sys
-import tempfile
 from importlib.util import cache_from_source
 from pathlib import Path
 
@@ -72,23 +70,14 @@ def _create_kernel_env(lite_dir, root):
     so the browser would compile every module from source on each page load.
     """
     from empack.pack import DEFAULT_CONFIG_PATH
+    from jupyterlite_xeus.create_conda_env import create_conda_env_from_env_file
 
     spec = yaml.safe_load((lite_dir / "environment.yml").read_text())
     shutil.rmtree(root, ignore_errors=True)
+    create_conda_env_from_env_file(root, spec, lite_dir)
     prefix = root / "envs" / spec["name"]
-    conda_specs, pip_specs = [], []
-    for dep in spec["dependencies"]:
-        if isinstance(dep, dict):
-            pip_specs += [
-                str((lite_dir / d).resolve()) if (lite_dir / d).is_dir() else d for d in dep["pip"]
-            ]
-        else:
-            conda_specs.append(dep)
-    _micromamba_create(root, prefix, spec["channels"], conda_specs)
 
     site = next(prefix.glob("lib/python3.*/site-packages"))
-    if pip_specs:
-        _pip_install(site, pip_specs)
     env_version = site.parent.name.removeprefix("python")
     our_version = f"{sys.version_info[0]}.{sys.version_info[1]}"
     if env_version == our_version:
@@ -108,77 +97,6 @@ def _create_kernel_env(lite_dir, root):
     empack_config = root / "empack_config.yaml"
     empack_config.write_text(yaml.safe_dump(config, sort_keys=False))
     return prefix, empack_config
-
-
-def _micromamba_create(root, prefix, channels, specs):
-    """Create the emscripten-wasm32 environment at ``prefix`` with micromamba.
-
-    jupyterlite-xeus 8 solves environment files in the browser, so it no longer creates a
-    prefix. This is the command its earlier versions ran.
-    """
-    micromamba = shutil.which("micromamba")
-    if micromamba is None:
-        raise RuntimeError("micromamba is needed to create the JupyterLite kernel environment")
-    root.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [
-            micromamba,
-            "create",
-            "--yes",
-            "--no-pyc",
-            "--prefix",
-            str(prefix),
-            "--relocate-prefix",
-            "",
-            "--root-prefix",
-            str(root),
-            "--platform=emscripten-wasm32",
-            *[a for c in channels for a in ("-c", c)],
-            *specs,
-        ],
-        check=True,
-    )
-
-
-def _pip_install(site, specs):
-    """Install pure-Python pip packages into ``site``, without their dependencies.
-
-    pip can't install into a prefix whose Python is another platform's, so the packages go
-    to a temporary target and are copied over with their ``RECORD`` files.
-    """
-    version = site.parent.name.removeprefix("python")
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                *specs,
-                "--target",
-                tmp,
-                "--python-version",
-                version,
-                "--no-deps",
-                "--no-input",
-            ],
-            check=True,
-        )
-        for record in Path(tmp).glob("*.dist-info/RECORD"):
-            kept = []
-            for row in csv.reader(record.read_text().splitlines()):
-                rel = Path(row[0])
-                if rel.suffix in {".so", ".a", ".dylib", ".lib", ".dll", ".exe"}:
-                    raise RuntimeError(f"{rel} is compiled, so it can't run in the browser")
-                if rel.parts[0] == "..":
-                    continue  # scripts and data outside site-packages: the kernel needs none
-                kept.append(row)
-            # empack packs the files RECORD lists, so it lists only the ones copied.
-            with open(record, "w", newline="") as fh:
-                csv.writer(fh).writerows(kept)
-            for row in kept:
-                (site / row[0]).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(Path(tmp) / row[0], site / row[0])
 
 
 def _compile_prefix(prefix, site):
