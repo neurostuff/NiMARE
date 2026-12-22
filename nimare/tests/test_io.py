@@ -230,6 +230,65 @@ def test_convert_neurostore_json_to_parquet_dict_inputs(tmp_path):
     assert studyset.annotations_df["diagnosis"].tolist() == ["control"]
 
 
+def test_convert_neurostore_json_to_parquet_reads_utf8_files(tmp_path):
+    """Neurostore JSON files are decoded as UTF-8, whatever the platform's default encoding."""
+    authors = "Łukasz W, Müller JL, Pérez A"
+    studyset_file = tmp_path / "neurostore-studyset.json"
+    studyset_file.write_text(
+        json.dumps(
+            {
+                "id": "studyset-1",
+                "studies": [
+                    {
+                        "id": "study-1",
+                        "authors": authors,
+                        "analyses": [
+                            {
+                                "id": "analysis-1",
+                                "points": [{"coordinates": [1, 2, 3], "space": "MNI"}],
+                            }
+                        ],
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    convert_neurostore_json_to_parquet(studyset_file, tmp_path / "parquet")
+
+    assert Studyset(tmp_path / "parquet").studies[0].authors == authors
+
+
+def test_parquet_studyset_manifest_is_read_as_utf8(tmp_path):
+    """The studyset.json of a parquet Studyset is decoded as UTF-8 on every platform."""
+    parquet_dir = tmp_path / "parquet"
+    convert_neurostore_json_to_parquet(
+        {
+            "id": "studyset-1",
+            "studies": [
+                {
+                    "id": "study-1",
+                    "analyses": [
+                        {
+                            "id": "analysis-1",
+                            "points": [{"coordinates": [1, 2, 3], "space": "MNI"}],
+                        }
+                    ],
+                }
+            ],
+        },
+        parquet_dir,
+    )
+    manifest_file = parquet_dir / "studyset.json"
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    manifest["name"] = "Études de Müller"
+    manifest_file.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+
+    assert Studyset(parquet_dir).name == "Études de Müller"
+
+
 @pytest.mark.parametrize(
     "studyset_data,match",
     [

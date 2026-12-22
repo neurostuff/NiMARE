@@ -11,12 +11,15 @@ from nimare.correct import FDRCorrector, FWECorrector
 from nimare.diagnostics import FocusCounter, Jackknife
 from nimare.meta.cbma import ALE, ALESubtraction, MKDAChi2, MKDADensity
 from nimare.meta.ibma import Fishers, PermutedOLS, Stouffers
+from nimare.tests.utils import get_test_data_path
+from nimare.utils import get_resource_path
 from nimare.workflows import (
     CBMAWorkflow,
     ContrastWorkflow,
     IBMAWorkflow,
     PairwiseCBMAWorkflow,
     conjunction_analysis,
+    macm_workflow,
 )
 
 
@@ -278,6 +281,35 @@ def test_contrast_workflow_smoke(
     assert "directional inference masks" in result.description_
     assert "laird2005ale" in result.bibtex_
     assert "Frahm_Monimu_Hoffstaedter" in result.bibtex_
+
+
+def test_contrast_workflow_writes_references_as_utf8(testdata_cbma_full, tmp_path):
+    """Contrast Workflow should write references.bib as UTF-8."""
+    workflow = ContrastWorkflow(
+        main_estimator=MKDADensity(),
+        pairwise_estimator=MKDAChi2(generate_description=False),
+        corrector=FDRCorrector(method="indep", alpha=0.05),
+        alpha=0.05,
+        n_cores=1,
+        output_dir=str(tmp_path),
+    )
+    workflow.fit(
+        testdata_cbma_full.slice(testdata_cbma_full.ids[:10]),
+        testdata_cbma_full.slice(testdata_cbma_full.ids[10:20]),
+    )
+
+    with open(op.join(tmp_path, "references.bib"), encoding="utf-8") as fo:
+        assert "Alexandre Pérez" in fo.read()
+
+
+def test_macm_workflow_writes_references_as_utf8(tmp_path):
+    """The MACM workflow should write references.bib as UTF-8."""
+    dset_file = op.join(get_test_data_path(), "nidm_pain_dset.json")
+    mask_file = op.join(get_resource_path(), "templates", "MNI152_2x2x2_brainmask.nii.gz")
+    macm_workflow(dset_file, mask_file, output_dir=str(tmp_path), prefix="macm_", n_iters=10)
+
+    with open(op.join(tmp_path, "macm_references.bib"), encoding="utf-8") as fo:
+        assert "Alexandre Pérez" in fo.read()
 
 
 @pytest.mark.parametrize(
