@@ -97,7 +97,7 @@ def from_nimads(source, *, canonical_order=True, annotations=None):
     )
 
     if isinstance(source, (str, bytes)):
-        with open(source) as fh:
+        with open(source, encoding="utf-8") as fh:
             source = json.load(fh)
     if not isinstance(source, dict):
         raise TypeError(f"NIMADS source must be a dict or a path, not {type(source)}")

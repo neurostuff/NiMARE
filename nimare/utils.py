@@ -1614,7 +1614,7 @@ def _bibtex_reference_list():
     reusing the result keeps that off the cost of each ``fit``.
     """
     bibtex_file = op.join(get_resource_path(), "references.bib")
-    with open(bibtex_file, "r") as fo:
+    with open(bibtex_file, "r", encoding="utf-8") as fo:
         bibtex_string = fo.read()
 
     braces_idx = find_braces(bibtex_string)

@@ -1,6 +1,7 @@
 """Tests for the columnar studyset store, its invariants, and its edges."""
 
 import copy
+import json
 import os
 import pickle
 
@@ -113,6 +114,19 @@ def test_conditions_and_weights_stay_paired(store):
     for study in doc["studies"]:
         for analysis in study["analyses"]:
             assert len(analysis["conditions"]) == len(analysis["weights"])
+
+
+def test_nimads_file_is_read_as_utf8(tmp_path):
+    """A NIMADS file is decoded as UTF-8, whatever the platform's default encoding."""
+    with open(fixture_path("nimads_studyset.json"), encoding="utf-8") as fh:
+        doc = json.load(fh)
+    authors = "Łukasz W, Müller JL, Pérez A"
+    doc["studies"][0]["authors"] = authors
+    path = tmp_path / "studyset.json"
+    path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+    studies = to_nimads_dict(from_nimads(str(path)))["studies"]
+    assert studies[0]["authors"] == authors
 
 
 # ----------------------------------------------------------------- selection
