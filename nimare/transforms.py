@@ -405,9 +405,11 @@ def resolve_transforms(target, available_data, masker):
         d = t_to_d(masker.transform(available_data["t"]), sample_size)
         if target == "d":
             values = d
+        elif target == "g":
+            # g itself is defined for any sample size; only its variance needs N > 3.
+            values = d_to_g(d, sample_size)
         else:
-            g, g_var = d_to_g(d, sample_size, return_variance=True)
-            values = g if target == "g" else g_var
+            _, values = d_to_g(d, sample_size, return_variance=True)
 
         return masker.inverse_transform(values.squeeze())
     elif target == "beta":

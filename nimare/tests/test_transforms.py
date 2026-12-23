@@ -8,6 +8,7 @@ import nibabel as nib
 import numpy as np
 import pandas as pd
 import pytest
+from nilearn.maskers import NiftiMasker
 from pymare.stats import log_chi2_sf
 from scipy import stats
 
@@ -813,3 +814,17 @@ def test_d_to_g_variance_is_valid_above_three():
 
     assert np.all(np.isfinite(g_var))
     assert np.all(g_var > 0)
+
+
+def test_resolve_transforms_g_works_for_small_samples():
+    """Asking for g alone doesn't need its variance, so a small sample is fine."""
+    mask = nib.Nifti1Image(np.ones((2, 2, 2), dtype=np.int8), np.eye(4))
+    masker = NiftiMasker(mask).fit()
+    t_img = nib.Nifti1Image(np.full((2, 2, 2), 2.0), np.eye(4))
+    available = {"t": t_img, "sample_sizes": [2]}
+
+    g_img = transforms.resolve_transforms("g", dict(available), masker)
+    assert np.all(np.isfinite(masker.transform(g_img)))
+
+    with pytest.raises(ValueError, match="sample sizes"):
+        transforms.resolve_transforms("g_var", dict(available), masker)
