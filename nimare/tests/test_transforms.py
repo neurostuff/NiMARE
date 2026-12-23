@@ -8,6 +8,7 @@ import nibabel as nib
 import numpy as np
 import pandas as pd
 import pytest
+from nilearn.maskers import NiftiMasker
 from pymare.stats import log_chi2_sf
 from scipy import stats
 
@@ -795,3 +796,35 @@ def test_z_to_nlogp_agrees_with_the_log_ndtr_route(tail):
         expected = stats.norm.logcdf(-z)
     assert np.all(np.isfinite(nlogp))
     assert np.allclose(nlogp, np.minimum(expected, 0.0), rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("sample_size", [1, 2, 3])
+def test_d_to_g_rejects_small_samples_for_variance(sample_size):
+    """The variance of Hedges' g is only defined for more than three participants."""
+    d = np.array([0.5])
+    N = np.array([sample_size])
+
+    with pytest.raises(ValueError, match="sample sizes"):
+        transforms.d_to_g(d, N, return_variance=True)
+
+
+def test_d_to_g_variance_is_valid_above_three():
+    """The smallest allowed sample size gives a finite, positive variance."""
+    _, g_var = transforms.d_to_g(np.array([0.5]), np.array([4]), return_variance=True)
+
+    assert np.all(np.isfinite(g_var))
+    assert np.all(g_var > 0)
+
+
+def test_resolve_transforms_g_works_for_small_samples():
+    """Asking for g alone doesn't need its variance, so a small sample is fine."""
+    mask = nib.Nifti1Image(np.ones((2, 2, 2), dtype=np.int8), np.eye(4))
+    masker = NiftiMasker(mask).fit()
+    t_img = nib.Nifti1Image(np.full((2, 2, 2), 2.0), np.eye(4))
+    available = {"t": t_img, "sample_sizes": [2]}
+
+    g_img = transforms.resolve_transforms("g", dict(available), masker)
+    assert np.all(np.isfinite(masker.transform(g_img)))
+
+    with pytest.raises(ValueError, match="sample sizes"):
+        transforms.resolve_transforms("g_var", dict(available), masker)
