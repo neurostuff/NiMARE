@@ -1385,7 +1385,7 @@ def test_from_studyset_meets_the_conversion_budget():
     """
     # resource is Unix-only, and importing it at module scope makes the whole module
     # uncollectable on Windows. Only this test needs it, and it runs on Linux.
-    import resource
+    resource = pytest.importorskip("resource")
 
     _, studyset = create_coordinate_studyset(foci=5, n_studies=1000, sample_size=30, seed=42)
 
