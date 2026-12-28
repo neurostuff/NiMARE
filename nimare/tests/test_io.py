@@ -839,7 +839,7 @@ def test_convert_neurosynth_to_json_smoke():
         (
             {
                 "collection_ids": (11303,),
-                "contrasts": {"rms": "rms"},
+                "contrasts": {"rms": "rms", "action": "action"},
                 "map_type_conversion": {"univariate-beta map": "beta"},
             }
         ),
@@ -916,6 +916,12 @@ def test_convert_neurovault_to_dataset(kwargs, monkeypatch, tmp_path):
             collection_id = url.split("/api/collections/")[1].split("/")[0]
             if collection_id == "778":
                 return _MockResponse(payload={"detail": "Not found"}, status_code=404)
+            if collection_id == "11303" and "offset=" not in url:
+                # NeuroVault returns an HTTP next link even for an HTTPS request.
+                next_url = url.replace("https:", "http:") + "&limit=1&offset=1"
+                return _MockResponse(
+                    payload={"results": collection_images["6348"], "next": next_url}
+                )
             return _MockResponse(payload={"results": collection_images[collection_id]})
 
         if url.startswith(image_url_base):
@@ -953,6 +959,29 @@ def test_convert_neurovault_to_dataset(kwargs, monkeypatch, tmp_path):
         for img_type in kwargs.get("map_type_conversion").values():
             assert not dset.images[img_type].empty
             assert len(set(dset.images[img_type])) == len(dset.images[img_type])
+
+
+@pytest.mark.parametrize("count, image_id", [(3, 2), (2, 1), (2, None)])
+def test_neurovault_inconsistent_pages(monkeypatch, tmp_path, count, image_id):
+    """Reject a changed count, repeated image, or incomplete collection before download."""
+    image = {
+        "id": 1,
+        "name": "action",
+        "map_type": "T map",
+        "analysis_level": "group",
+        "file": "https://example.org/action.nii.gz",
+        "number_of_subjects": 20,
+    }
+    pages = iter(
+        [
+            {"count": 2, "results": [image], "next": "?offset=1"},
+            {"count": count, "results": [dict(image, id=image_id)] if image_id else []},
+        ]
+    )
+    monkeypatch.setattr(io, "_get_json_with_retries", lambda *args, **kwargs: next(pages))
+    monkeypatch.setattr(io.requests, "get", lambda *args, **kwargs: pytest.fail("Early download"))
+    with pytest.raises(ValueError, match="collection 8836.*retry"):
+        io.convert_neurovault_to_dataset([8836], {"action": "action"}, img_dir=tmp_path)
 
 
 def test_convert_neurovault_to_dataset_retries_collection_json(monkeypatch, tmp_path):
