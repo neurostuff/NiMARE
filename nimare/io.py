@@ -2025,29 +2025,13 @@ def convert_neurovault_to_dataset(
 
     dataset_dict = {}
     for coll_name, nv_coll in collection_ids.items():
-        endpoint = f"https://neurovault.org/api/collections/{nv_coll}/images/"
-        nv_url = f"{endpoint}?format=json"
-        images = []
-        while True:
-            page = _get_json_with_retries(
-                nv_url,
-                error_message=(
-                    f"Failed to retrieve NeuroVault collection {nv_coll}. "
-                    "The NeuroVault API returned an invalid or incomplete response."
-                ),
-            )
-            if "Not found" in page.get("detail", ""):
-                raise ValueError(
-                    f"Collection {nv_coll} not found. "
-                    "Three likely causes are (1) the collection doesn't exist, "
-                    "(2) the collection is private, or "
-                    "(3) the provided ID corresponds to an image instead of a collection."
-                )
-            images.extend(page["results"])
-            if not page.get("next"):
-                break
-            # Keep the HTTPS endpoint even when NeuroVault returns an HTTP link.
-            nv_url = f"{endpoint}?{urlsplit(page['next']).query}"
+        matches = defaultdict(list)
+        for image in _iter_neurovault_images(nv_coll):
+            if image["analysis_level"] != "group" or image["map_type"] not in map_type_conversion:
+                continue
+            for name, pattern in contrasts.items():
+                if re.match(pattern, image["name"]):
+                    matches[name].append(image)
 
         dataset_dict[f"study-{coll_name}"] = {"contrasts": {}}
         for contrast_name, contrast_regex in contrasts.items():
@@ -2061,16 +2045,7 @@ def convert_neurovault_to_dataset(
             }
 
             sample_sizes = []
-            no_images = True
-            for img_dict in images:
-                if not (
-                    re.match(contrast_regex, img_dict["name"])
-                    and img_dict["map_type"] in map_type_conversion
-                    and img_dict["analysis_level"] == "group"
-                ):
-                    continue
-
-                no_images = False
+            for img_dict in matches[contrast_name]:
                 filename = img_dir / (
                     f"collection-{nv_coll}_id-{img_dict['id']}_" + Path(img_dict["file"]).name
                 )
@@ -2091,7 +2066,7 @@ def convert_neurovault_to_dataset(
                 # aggregate sample sizes (should all be the same)
                 sample_sizes.append(img_dict["number_of_subjects"])
 
-            if no_images:
+            if not matches[contrast_name]:
                 raise ValueError(
                     f"No images were found for contrast {contrast_name}. "
                     f"Please check the contrast regular expression: {contrast_regex}"
@@ -2117,6 +2092,48 @@ def convert_neurovault_to_dataset(
     dataset = Dataset(dataset_dict, **dset_kwargs)
 
     return dataset
+
+
+def _iter_neurovault_images(nv_coll):
+    """Yield each image once, keeping only its ID between pages."""
+    endpoint = f"https://neurovault.org/api/collections/{nv_coll}/images/"
+    nv_url = f"{endpoint}?format=json"
+    expected = None
+    seen = set()
+    inconsistent = f"NeuroVault collection {nv_coll} changed or is incomplete. Please retry."
+    while True:
+        page = _get_json_with_retries(
+            nv_url,
+            error_message=(
+                f"Failed to retrieve NeuroVault collection {nv_coll}. "
+                "The NeuroVault API returned an invalid or incomplete response."
+            ),
+        )
+        if "Not found" in page.get("detail", ""):
+            raise ValueError(
+                f"Collection {nv_coll} not found. "
+                "Three likely causes are (1) the collection doesn't exist, "
+                "(2) the collection is private, or "
+                "(3) the provided ID corresponds to an image instead of a collection."
+            )
+        # Offset pagination can shift if images are added or removed mid-import.
+        if expected is None:
+            expected = page.get("count")
+        if page.get("count", expected) != expected:
+            raise ValueError(inconsistent)
+        for image in page["results"]:
+            if image["id"] in seen:
+                raise ValueError(inconsistent)
+            seen.add(image["id"])
+            yield image
+        if not page.get("next"):
+            if expected is not None and len(seen) != expected:
+                raise ValueError(inconsistent)
+            break
+        if not page["results"]:
+            raise ValueError(inconsistent)
+        # Keep the HTTPS endpoint even when NeuroVault returns an HTTP link.
+        nv_url = f"{endpoint}?{urlsplit(page['next']).query}"
 
 
 def _get_json_with_retries(url, *, error_message, max_attempts=3, timeout=30):
