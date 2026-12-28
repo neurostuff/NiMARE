@@ -388,7 +388,8 @@ class CBMAEstimator(Estimator):
         return maps, {}, description
 
     def _clear_precomputed_ma_inputs(self):
-        """Remove MA-map inputs retained from prior fit calls."""
+        """Remove MA-map inputs and the permutation plan retained from prior fit calls."""
+        self.__dict__.pop("_permutation_plan_", None)
         if not hasattr(self, "inputs_"):
             return
 
