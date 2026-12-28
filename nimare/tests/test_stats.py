@@ -80,6 +80,33 @@ def test_null_to_p_array():
     assert np.abs(p.var() - 1 / 12) < 0.02
 
 
+@pytest.mark.parametrize(
+    "tail, symmetric, expected",
+    [("upper", False, 0.4), ("lower", False, 0.8), ("two", False, 0.8), ("two", True, 0.8)],
+)
+def test_null_to_p_preserves_missing_statistics(tail, symmetric, expected):
+    """Unevaluated regions stay missing, including after the unique-value shortcut."""
+    null = np.arange(-2, 3)
+    assert np.isnan(null_to_p(np.nan, null, tail, symmetric))
+    for size in (2, 1001):
+        values = np.ones(size)
+        values[0] = np.nan
+        result = null_to_p(values, null, tail, symmetric)
+        assert np.isnan(result[0])
+        np.testing.assert_allclose(result[1:], expected)
+
+
+def test_nullhist_to_p_preserves_missing_statistics():
+    """Missing and zero statistics have different upper-tail probabilities."""
+    weights = np.array([1, 2, 1])
+    bins = np.arange(3)
+    assert np.isnan(nullhist_to_p(np.nan, weights, bins))
+    values = np.array([np.nan, 0.0, 1.0])
+    for histogram in (weights, np.tile(weights[:, None], (1, 3))):
+        result = nullhist_to_p(values, histogram, bins)
+        np.testing.assert_allclose(result, [np.nan, 1.0, 0.75])
+
+
 def test_nullhist_to_p():
     """Test nimare.stats.nullhist_to_p."""
     n_voxels = 5
