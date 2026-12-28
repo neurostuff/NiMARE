@@ -175,7 +175,7 @@ def null_to_p(test_value, null_array, tail="two", symmetric=False):
     Notes
     -----
     P-values are clipped based on the number of elements in the null array.
-    Therefore no p-values of 0 or 1 should be produced.
+    Therefore no p-values of 0 or 1 should be produced. NaN test values remain NaN.
 
     When the null distribution is known to be symmetric and centered on zero,
     and two-tailed p-values are desired, use symmetric=True, as it is
@@ -218,6 +218,8 @@ def null_to_p(test_value, null_array, tail="two", symmetric=False):
     smallest_value = 1.0 / len(null_array)
     result = np.maximum(smallest_value, np.minimum(p, 1.0 - smallest_value))
 
+    # searchsorted places NaN above the largest null value.
+    result[np.isnan(test_value)] = np.nan
     if reconstruct:
         result = result[uniq_idx]
 
@@ -253,7 +255,7 @@ def nullhist_to_p(test_values, histogram_weights, histogram_bins):
     Notes
     -----
     P-values are clipped based on the largest observed non-zero weight in the null histogram.
-    Therefore no p-values of 0 should be produced.
+    Therefore no p-values of 0 should be produced. NaN test values remain NaN.
     """
     test_values = np.asarray(test_values)
     return_value = False
@@ -285,6 +287,7 @@ def nullhist_to_p(test_values, histogram_weights, histogram_bins):
     smallest_value = np.min(null_distribution[null_distribution != 0])
 
     p_values = np.ones(test_values.shape)
+    p_values[np.isnan(test_values)] = np.nan
     idx = np.where(test_values > 0)[0]
     value_bins = utils._round2(test_values[idx] * inv_step)
     value_bins[value_bins >= n_bins] = n_bins - 1  # limit to within null distribution

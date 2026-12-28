@@ -29,6 +29,31 @@ def test_KDA_approximate_null_is_scale_invariant(testdata_cbma):
     np.testing.assert_allclose(scaled_p, unit_p, rtol=1e-6)
 
 
+def test_missing_voxel_separates_clusters(testdata_cbma, monkeypatch):
+    """A missing statistic must not join two suprathreshold voxels."""
+    estimator = MKDADensity(random_state=0)
+    result = estimator.fit(testdata_cbma)
+    mask = estimator.masker.mask_img.get_fdata().astype(bool)
+    i, j, k = np.argwhere(mask[:, :, :-2] & mask[:, :, 1:-1] & mask[:, :, 2:])[0]
+    stats = np.zeros(mask.shape)
+    stats[i, j, k : k + 3] = [2, np.nan, 4]
+    result.maps["stat"] = stats[mask]
+
+    # With threshold 1, both clusters have size 1 and their masses are 1 and 3.
+    monkeypatch.setattr(estimator, "_p_to_summarystat", lambda p: 1)
+    monkeypatch.setattr(
+        estimator, "_correct_fwe_montecarlo_permutation", lambda *args, **kwargs: (2, 2, 2)
+    )
+    maps, _, _ = estimator.correct_fwe_montecarlo(result, n_iters=4, n_cores=1)
+    selected = stats[mask] != 0
+    # Four identical null maxima of 2 give clipped probabilities of 3/4 or 1/4.
+    for measure, expected in [("size", [0.75, np.nan, 0.75]), ("mass", [0.75, np.nan, 0.25])]:
+        logp = maps[f"logp_desc-{measure}_level-cluster"][selected]
+        np.testing.assert_allclose(logp, -np.log10(expected), rtol=1e-6)
+        z = maps[f"z_desc-{measure}_level-cluster"][selected]
+        np.testing.assert_array_equal(np.isnan(z), [False, True, False])
+
+
 def test_MKDADensity_kernel_instance_with_kwargs(testdata_cbma):
     """Smoke test for MKDADensity with a kernel transformer object.
 
