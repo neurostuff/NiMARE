@@ -1123,7 +1123,9 @@ class CBMAEstimator(Estimator):
                 # Extract the summary statistics in voxel-wise (3D) form, threshold, and
                 # cluster-label
                 thresh_stat_values = np.zeros(mask_arr.shape, dtype=DEFAULT_FLOAT_DTYPE)
-                thresh_stat_values[mask_arr] = stat_values
+                # ndimage.label treats NaN as foreground, which can join separate clusters.
+                missing = ~np.isfinite(stat_values)
+                thresh_stat_values[mask_arr] = np.where(missing, 0, stat_values)
                 thresh_stat_values[thresh_stat_values <= ss_thresh] = 0
                 labeled_matrix, _ = ndimage.label(thresh_stat_values, conn)
 
@@ -1151,6 +1153,7 @@ class CBMAEstimator(Estimator):
                         nib.Nifti1Image(p_cmfwe_map, self.masker.mask_img.affine)
                     )
                 )
+                p_cmfwe_values = np.where(missing, np.nan, p_cmfwe_values)
                 logp_cmfwe_values = _p_to_logp_values(
                     p_cmfwe_values,
                     dtype=DEFAULT_FLOAT_DTYPE,
@@ -1167,6 +1170,7 @@ class CBMAEstimator(Estimator):
                         nib.Nifti1Image(p_csfwe_map, self.masker.mask_img.affine)
                     )
                 )
+                p_csfwe_values = np.where(missing, np.nan, p_csfwe_values)
                 logp_csfwe_values = _p_to_logp_values(
                     p_csfwe_values,
                     dtype=DEFAULT_FLOAT_DTYPE,
