@@ -839,7 +839,7 @@ def test_convert_neurosynth_to_json_smoke():
         (
             {
                 "collection_ids": (11303,),
-                "contrasts": {"rms": "rms"},
+                "contrasts": {"rms": "rms", "action": "action"},
                 "map_type_conversion": {"univariate-beta map": "beta"},
             }
         ),
@@ -916,6 +916,12 @@ def test_convert_neurovault_to_dataset(kwargs, monkeypatch, tmp_path):
             collection_id = url.split("/api/collections/")[1].split("/")[0]
             if collection_id == "778":
                 return _MockResponse(payload={"detail": "Not found"}, status_code=404)
+            if collection_id == "11303" and "offset=" not in url:
+                # NeuroVault returns an HTTP next link even for an HTTPS request.
+                next_url = url.replace("https:", "http:") + "&limit=1&offset=1"
+                return _MockResponse(
+                    payload={"results": collection_images["6348"], "next": next_url}
+                )
             return _MockResponse(payload={"results": collection_images[collection_id]})
 
         if url.startswith(image_url_base):

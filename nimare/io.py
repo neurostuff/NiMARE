@@ -10,6 +10,7 @@ from itertools import groupby
 from operator import itemgetter
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Sequence, Union
+from urllib.parse import urlsplit
 
 import numpy as np
 import pandas as pd
@@ -2024,21 +2025,29 @@ def convert_neurovault_to_dataset(
 
     dataset_dict = {}
     for coll_name, nv_coll in collection_ids.items():
-        nv_url = f"https://neurovault.org/api/collections/{nv_coll}/images/?format=json"
-        images = _get_json_with_retries(
-            nv_url,
-            error_message=(
-                f"Failed to retrieve NeuroVault collection {nv_coll}. "
-                "The NeuroVault API returned an invalid or incomplete response."
-            ),
-        )
-        if "Not found" in images.get("detail", ""):
-            raise ValueError(
-                f"Collection {nv_coll} not found. "
-                "Three likely causes are (1) the collection doesn't exist, "
-                "(2) the collection is private, or "
-                "(3) the provided ID corresponds to an image instead of a collection."
+        endpoint = f"https://neurovault.org/api/collections/{nv_coll}/images/"
+        nv_url = f"{endpoint}?format=json"
+        images = []
+        while True:
+            page = _get_json_with_retries(
+                nv_url,
+                error_message=(
+                    f"Failed to retrieve NeuroVault collection {nv_coll}. "
+                    "The NeuroVault API returned an invalid or incomplete response."
+                ),
             )
+            if "Not found" in page.get("detail", ""):
+                raise ValueError(
+                    f"Collection {nv_coll} not found. "
+                    "Three likely causes are (1) the collection doesn't exist, "
+                    "(2) the collection is private, or "
+                    "(3) the provided ID corresponds to an image instead of a collection."
+                )
+            images.extend(page["results"])
+            if not page.get("next"):
+                break
+            # Keep the HTTPS endpoint even when NeuroVault returns an HTTP link.
+            nv_url = f"{endpoint}?{urlsplit(page['next']).query}"
 
         dataset_dict[f"study-{coll_name}"] = {"contrasts": {}}
         for contrast_name, contrast_regex in contrasts.items():
@@ -2053,7 +2062,7 @@ def convert_neurovault_to_dataset(
 
             sample_sizes = []
             no_images = True
-            for img_dict in images["results"]:
+            for img_dict in images:
                 if not (
                     re.match(contrast_regex, img_dict["name"])
                     and img_dict["map_type"] in map_type_conversion
