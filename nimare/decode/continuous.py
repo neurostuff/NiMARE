@@ -516,6 +516,8 @@ class CorrelationDistributionDecoder(Decoder):
         self.feature_group = feature_group
         self.features = features
         self.frequency_threshold = frequency_threshold
+        # Copy the class-level mapping so that each instance keeps its own target image.
+        self._required_inputs = dict(self._required_inputs)
         self._required_inputs["images"] = ("image", target_image)
         self.n_cores = _check_ncores(n_cores)
 
