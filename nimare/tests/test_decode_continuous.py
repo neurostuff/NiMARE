@@ -11,6 +11,7 @@ import pytest
 
 from nimare.decode import continuous
 from nimare.meta import ale, kernel, mkda
+from nimare.nimads import Studyset
 
 
 def _assert_transform_shares_fitted_state(decoder, fitted_results, table_name):
@@ -256,3 +257,21 @@ def test_CorrelationDistributionDecoder_smoke(testdata_laird, tmp_path_factory):
     decoder2 = decoder = continuous.CorrelationDistributionDecoder()
     with pytest.raises(AttributeError):
         decoder2.transform(img)
+
+
+def test_CorrelationDistributionDecoder_target_image_is_per_instance(testdata_ibma):
+    """Creating a second decoder leaves the images the first one decodes with unchanged."""
+    studyset = Studyset.from_dataset(testdata_ibma)
+    studyset = studyset.with_annotation(
+        "test", ["feature"], np.ones((len(studyset.ids), 1)), note_key_types={"feature": "number"}
+    )
+
+    t_decoder = continuous.CorrelationDistributionDecoder(target_image="t")
+    beta_decoder = continuous.CorrelationDistributionDecoder(target_image="beta")
+
+    for decoder, target_image in ((t_decoder, "t"), (beta_decoder, "beta")):
+        decoder.fit(studyset)
+
+        images = testdata_ibma.images[target_image].dropna()
+        expected = np.vstack([testdata_ibma.masker.transform(image) for image in images])
+        np.testing.assert_allclose(decoder.results_.maps["feature"], expected, rtol=1e-6)
