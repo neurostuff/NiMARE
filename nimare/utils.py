@@ -209,15 +209,24 @@ def _check_ncores(n_cores):
     return n_cores
 
 
+#: Raised wherever an analysis needs coordinates and the selection has none. Stated as a
+#: fact first, with the likeliest cause second, because an empty frame can also come from
+#: studies that carry no coordinate data at all.
+_NO_COORDINATES_MESSAGE = (
+    "The dataset contains no coordinates. A mask or selection that matched no study leaves none."
+)
+
+
 def validate_coordinate_spaces(coordinates):
-    """Validate that all coordinates belong to a single declared space."""
+    """Validate that all coordinates belong to a single declared space.
+
+    A frame with no rows is rejected as an empty selection rather than as a space that was
+    never declared, which is what the check below would otherwise report.
+    """
     if len(coordinates) == 0:
-        # An empty frame has no space values either, but the reason is the selection, not a
-        # missing column: a mask or slice that matched nothing leaves nothing to validate.
-        raise ValueError(
-            "The dataset contains no coordinates. Check that the mask or selection used to "
-            "build it matched at least one study."
-        )
+        # No rows means no space values either, so this has to come first or the empty case is
+        # reported as an undeclared space.
+        raise ValueError(_NO_COORDINATES_MESSAGE)
 
     coord_spaces = coordinates["space"].dropna().unique()
     if coord_spaces.size == 0:
