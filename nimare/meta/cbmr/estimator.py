@@ -61,6 +61,7 @@ from nimare.meta.cbmr._helpers import (
 from nimare.meta.cbmr._torch import torch
 from nimare.meta.cbmr.basis import b_spline_bases
 from nimare.meta.cbmr.predictor import experiment_totals
+from nimare.utils import _NO_COORDINATES_MESSAGE
 from nimare.meta.cbmr.results import CBMRResult
 from nimare.meta.cbmr.terms import DERIVED_EXPOSURE_COLUMN, FormulaError
 from nimare.utils import get_masker, get_masker_mask_image, get_template, seed_torch
@@ -129,6 +130,9 @@ class _CBMRInputs(Estimator):
         Coordinates requirement sets one by default, so mixed spaces would otherwise reach the
         mask projection unconverted and land in the wrong voxels.
         """
+        if len(block) == 0:
+            raise ValueError(_NO_COORDINATES_MESSAGE)
+
         codes = np.unique(np.asarray(block.space))
         if codes.size == 0:
             raise ValueError(

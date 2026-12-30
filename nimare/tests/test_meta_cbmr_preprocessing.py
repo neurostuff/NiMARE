@@ -203,7 +203,20 @@ def test_a_single_space_is_accepted():
 
 
 def test_missing_space_information_is_refused():
-    """A block with no space at all cannot be projected either."""
+    """A block with points but no declared space cannot be projected either."""
+    block = CoordinateBlock(
+        xyz=np.zeros((2, 3)),
+        offsets=np.array([0, 2], dtype=np.int64),
+        group_keys=np.asarray(["analysis-0"]),
+        space=np.array([], dtype=np.int8),
+        space_categories=[],
+    )
+    with pytest.raises(ValueError, match="space information is missing"):
+        CBMR._validate_block_space(block)
+
+
+def test_an_empty_block_is_reported_as_no_coordinates():
+    """An empty selection must not be reported as an undeclared space."""
     block = CoordinateBlock(
         xyz=np.zeros((0, 3)),
         offsets=np.array([0, 0], dtype=np.int64),
@@ -211,7 +224,7 @@ def test_missing_space_information_is_refused():
         space=np.array([], dtype=np.int8),
         space_categories=[],
     )
-    with pytest.raises(ValueError, match="space information is missing"):
+    with pytest.raises(ValueError, match="contains no coordinates"):
         CBMR._validate_block_space(block)
 
 

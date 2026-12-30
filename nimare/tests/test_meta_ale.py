@@ -291,6 +291,19 @@ def test_cbma_raises_on_mixed_coordinate_spaces(mni_mask):
         ale.ALE(null_method="approximate", mask=mni_mask).fit(dset)
 
 
+def test_cbma_raises_when_the_selection_matches_no_coordinates(testdata_cbma, mni_mask):
+    """An empty selection must say so, rather than blame a missing space column.
+
+    A mask that matches no study leaves a Dataset with no coordinate rows, which used to be
+    reported as missing space information.
+    """
+    empty = testdata_cbma.slice([])
+    assert empty.coordinates.empty
+
+    with pytest.raises(ValueError, match=r"contains no coordinates"):
+        ale.ALE(null_method="approximate", mask=mni_mask).fit(empty)
+
+
 def test_ALE_approximate_null_unit(testdata_cbma, tmp_path_factory):
     """Unit test for ALE with approximate null_method."""
     tmpdir = tmp_path_factory.mktemp("test_ALE_approximate_null_unit")
