@@ -817,14 +817,17 @@ def test_d_to_g_variance_is_valid_above_three():
 
 
 def test_resolve_transforms_g_works_for_small_samples():
-    """Asking for g alone doesn't need its variance, so a small sample is fine."""
+    """Asking for g alone doesn't need its variance, so N = 3 is fine."""
     mask = nib.Nifti1Image(np.ones((2, 2, 2), dtype=np.int8), np.eye(4))
     masker = NiftiMasker(mask).fit()
     t_img = nib.Nifti1Image(np.full((2, 2, 2), 2.0), np.eye(4))
-    available = {"t": t_img, "sample_sizes": [2]}
+    available = {"t": t_img, "sample_sizes": [3]}
 
     g_img = transforms.resolve_transforms("g", dict(available), masker)
-    assert np.all(np.isfinite(masker.transform(g_img)))
+    g_values = masker.transform(g_img)
+    expected = transforms.d_to_g(transforms.t_to_d(np.array([2.0]), 3), 3)
+    assert np.allclose(g_values, expected)
+    assert np.all(g_values != 0)
 
     with pytest.raises(ValueError, match="sample sizes"):
         transforms.resolve_transforms("g_var", dict(available), masker)
