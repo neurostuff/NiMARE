@@ -451,3 +451,11 @@ def test_find_citations_without_citations(caplog):
     with caplog.at_level(logging.WARNING, logger="nimare.utils"):
         assert utils.get_description_references("A description with no citations.") == ""
     assert "not found" not in caplog.text
+
+
+def test_validate_coordinate_spaces_reports_an_empty_selection():
+    """An empty selection must be named as one, not as a missing space column."""
+    coordinates = pd.DataFrame(columns=["id", "x", "y", "z", "space"])
+
+    with pytest.raises(ValueError, match=r"contains no coordinates"):
+        utils.validate_coordinate_spaces(coordinates)

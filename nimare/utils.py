@@ -211,6 +211,14 @@ def _check_ncores(n_cores):
 
 def validate_coordinate_spaces(coordinates):
     """Validate that all coordinates belong to a single declared space."""
+    if len(coordinates) == 0:
+        # An empty frame has no space values either, but the reason is the selection, not a
+        # missing column: a mask or slice that matched nothing leaves nothing to validate.
+        raise ValueError(
+            "The dataset contains no coordinates. Check that the mask or selection used to "
+            "build it matched at least one study."
+        )
+
     coord_spaces = coordinates["space"].dropna().unique()
     if coord_spaces.size == 0:
         raise ValueError(
