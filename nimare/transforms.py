@@ -405,9 +405,11 @@ def resolve_transforms(target, available_data, masker):
         d = t_to_d(masker.transform(available_data["t"]), sample_size)
         if target == "d":
             values = d
+        elif target == "g":
+            # g needs N > 2 (its correction factor is 0 at N = 2); its variance needs N > 3.
+            values = d_to_g(d, sample_size)
         else:
-            g, g_var = d_to_g(d, sample_size, return_variance=True)
-            values = g if target == "g" else g_var
+            _, values = d_to_g(d, sample_size, return_variance=True)
 
         return masker.inverse_transform(values.squeeze())
     elif target == "beta":
@@ -1367,7 +1369,21 @@ def d_to_g(d, N, return_variance=False):
     -------
     g_values : array_like
         Hedges' g
+    g_variance : array_like
+        Variance of Hedges' g. Only returned if ``return_variance`` is True.
+
+    Raises
+    ------
+    ValueError
+        If ``return_variance`` is True and any sample size is 3 or less.
     """
+    if return_variance and np.any(np.asarray(N) <= 3):
+        small = np.unique(np.asarray(N)[np.asarray(N) <= 3])
+        raise ValueError(
+            "The variance of Hedges' g requires sample sizes greater than 3. "
+            f"Got sample sizes: {small.tolist()}. Remove these studies or images first."
+        )
+
     # Calculate bias correction h(N)
     h = 1 - (3 / (4 * (N - 1) - 1))
 
