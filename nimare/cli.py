@@ -15,6 +15,17 @@ def _is_valid_file(parser, arg):
     return arg
 
 
+def _convert_neurosynth(coordinates_file, metadata_file, out_file, annotations=None):
+    """Pass the optional CLI annotation pair to the Neurosynth converter."""
+    annotations_files = None
+    if annotations is not None:
+        features, vocabulary = annotations
+        annotations_files = {"features": features, "vocabulary": vocabulary}
+    convert_neurosynth_to_json(
+        coordinates_file, metadata_file, out_file, annotations_files=annotations_files
+    )
+
+
 def _get_parser():
     """Parse command line inputs for NiMARE.
 
@@ -92,21 +103,26 @@ def _get_parser():
     sleuth2nimare_parser.add_argument("out_file", type=str, help=("Output file."))
 
     neurosynth2nimare_parser = subparsers.add_parser(
-        "neurosynth2nimare", help=("Convert a Neurosynth text file to a NiMARE json file.")
+        "neurosynth2nimare", help="Convert Neurosynth files to a NiMARE JSON file."
     )
-    neurosynth2nimare_parser.set_defaults(func=convert_neurosynth_to_json)
+    neurosynth2nimare_parser.set_defaults(func=_convert_neurosynth)
     neurosynth2nimare_parser.add_argument(
-        "text_file",
+        "coordinates_file",
         type=lambda x: _is_valid_file(parser, x),
-        help=("Neurosynth text file to convert."),
+        help="Neurosynth coordinates TSV file.",
     )
-    neurosynth2nimare_parser.add_argument("out_file", type=str, help=("Output file."))
     neurosynth2nimare_parser.add_argument(
-        "--annotations_file",
-        metavar="FILE",
+        "metadata_file",
         type=lambda x: _is_valid_file(parser, x),
-        help=("Optional annotations (features) file."),
-        default=None,
+        help="Neurosynth metadata TSV file.",
+    )
+    neurosynth2nimare_parser.add_argument("out_file", type=str, help="Output JSON file.")
+    neurosynth2nimare_parser.add_argument(
+        "--annotations",
+        nargs=2,
+        metavar=("FEATURES", "VOCABULARY"),
+        type=lambda x: _is_valid_file(parser, x),
+        help="Optional Neurosynth feature NPZ and vocabulary TXT files.",
     )
 
     return parser
