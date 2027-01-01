@@ -121,6 +121,13 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
                 "order of the features, normally the masker a bunch carries."
             )
 
+        if (
+            isinstance(self.batch_size, bool)
+            or not isinstance(self.batch_size, (int, np.integer))
+            or self.batch_size < 1
+        ):
+            raise ValueError(f"batch_size must be a positive integer, got {self.batch_size!r}.")
+
         self.mask_img_ = mask_source(self.source_masker).mask_img
         self.on_grid_ = _incoming_space(X.shape[1], self.mask_img_)
         masker, region_names = _resolve_atlas(self.masker, self.masker_kwargs)
@@ -153,6 +160,11 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
         """
         check_is_fitted(self, ["masker_"])
 
+        if X.shape[0] == 0:
+            if X.shape[1] != self.n_features_in_:
+                raise ValueError(f"Expected {self.n_features_in_} features, got {X.shape[1]}.")
+            return np.empty((0, self._n_features_out()), dtype=float)
+
         batches = []
         for start in range(0, X.shape[0], self.batch_size):
             batch = X[start : start + self.batch_size]
@@ -183,7 +195,15 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
             Analysis-by-voxel features, in the space the transformer reads.
         """
         check_is_fitted(self, ["masker_"])
-        images = self.masker_.inverse_transform(np.atleast_2d(X))
+        if sparse.issparse(X):
+            X = X.toarray()
+        X = np.atleast_2d(X)
+        if X.shape[0] == 0:
+            expected = self._n_features_out()
+            if X.shape[1] != expected:
+                raise ValueError(f"Expected {expected} features, got {X.shape[1]}.")
+            return np.empty((0, self.n_features_in_), dtype=float)
+        images = self.masker_.inverse_transform(X)
         volume = np.asarray(images.dataobj)
         if volume.ndim == 3:
             volume = volume[..., None]

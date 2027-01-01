@@ -787,6 +787,47 @@ def test_masker_transformer_requires_the_source_masker(small_masker):
         MaskerTransformer(masker=labels_img).fit(np.zeros((2, 8)))
 
 
+@pytest.mark.parametrize("batch_size", [0, -1, True, 1.5])
+def test_masker_transformer_rejects_invalid_batch_size(small_masker, atlas_features, batch_size):
+    """A non-positive or non-integer batch_size fails clearly at fit time."""
+    transformer = MaskerTransformer(
+        masker=NiftiMasker(), source_masker=small_masker, batch_size=batch_size
+    )
+    with pytest.raises(ValueError, match="batch_size"):
+        transformer.fit(atlas_features)
+
+
+def test_masker_transformer_inverse_transform_accepts_sparse(small_masker, atlas_features):
+    """inverse_transform matches dense output when given a sparse matrix."""
+    transformer = MaskerTransformer(masker=NiftiMasker(), source_masker=small_masker).fit(
+        atlas_features
+    )
+    dense_out = transformer.transform(atlas_features)
+    expected = transformer.inverse_transform(dense_out)
+    actual = transformer.inverse_transform(sparse.csr_matrix(dense_out))
+
+    np.testing.assert_allclose(actual, expected)
+
+
+def test_masker_transformer_handles_empty_rows(small_masker, atlas_features):
+    """Zero-row inputs return empty 2D arrays with the expected feature counts."""
+    labels_img, _ = _atlas_images(small_masker.mask_img.affine)
+    transformer = MaskerTransformer(masker=labels_img, source_masker=small_masker).fit(
+        atlas_features
+    )
+    n_regions = len(transformer.get_feature_names_out())
+
+    empty_in = np.empty((0, atlas_features.shape[1]), dtype=float)
+    transformed = transformer.transform(empty_in)
+    assert transformed.shape == (0, n_regions)
+
+    inverted = transformer.inverse_transform(np.empty((0, n_regions), dtype=float))
+    assert inverted.shape == (0, atlas_features.shape[1])
+
+    inverted_sparse = transformer.inverse_transform(sparse.csr_matrix((0, n_regions)))
+    assert inverted_sparse.shape == (0, atlas_features.shape[1])
+
+
 @pytest.mark.parametrize("atlas_kind", ["labels", "maps"])
 def test_masker_transformer_names_match_the_columns_it_returns(
     small_masker, atlas_features, atlas_kind
