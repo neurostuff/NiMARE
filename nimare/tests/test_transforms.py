@@ -12,6 +12,7 @@ from pymare.stats import log_chi2_sf
 from scipy import stats
 
 from nimare import transforms
+from nimare.generate import create_coordinate_studyset
 from nimare.utils import DEFAULT_FLOAT_DTYPE
 
 
@@ -795,3 +796,16 @@ def test_z_to_nlogp_agrees_with_the_log_ndtr_route(tail):
         expected = stats.norm.logcdf(-z)
     assert np.all(np.isfinite(nlogp))
     assert np.allclose(nlogp, np.minimum(expected, 0.0), rtol=1e-12, atol=1e-12)
+
+
+def test_standardize_field_keeps_values_at_the_mean():
+    """A value equal to the mean standardizes to 0, not NaN."""
+    _, studyset = create_coordinate_studyset(foci=2, sample_size=(20, 40), n_studies=5, seed=1)
+    annotations = studyset.annotations_df.copy()
+    annotations["age"] = [1.0, 2.0, 3.0, 4.0, 5.0]
+    studyset = studyset.with_annotations_df(annotations, replace=True)
+
+    result = transforms.StandardizeField(fields=["age"]).transform(studyset)
+
+    expected = (np.arange(1, 6) - 3) / np.sqrt(2)
+    assert np.allclose(result.annotations_df["standardized_age"], expected)

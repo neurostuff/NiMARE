@@ -52,21 +52,24 @@ def with_annotation(store, name, labels, matrix, rows, note_key_types=None):
     Replaces the ``dset.copy()`` plus inner-merge idiom the annotators use: no
     deep copy, and analyses without a value are simply absent rather than dropped
     from the table.
+
+    In a dense ``matrix`` only NaN means "no value", so zeros are kept. In a sparse
+    one, zeros are absent.
     """
     import scipy.sparse as sp
 
-    matrix = sp.csc_matrix(matrix)
+    is_sparse = sp.issparse(matrix)
+    matrix = sp.csc_matrix(matrix) if is_sparse else np.atleast_2d(np.asarray(matrix, dtype=float))
     rows = np.asarray(rows, dtype=np.int64)
     columns = ColumnStore(store.n_analyses)
     for j, label in enumerate(labels):
-        col = matrix[:, j]
-        nz = col.nonzero()[0]
-        if len(nz):
-            columns.add_sparse(
-                str(label), rows[nz], np.asarray(col.toarray().ravel()[nz], dtype=float)
-            )
+        if is_sparse:
+            col = matrix[:, j].toarray().ravel()
+            present = np.flatnonzero(col)
         else:
-            columns.add_sparse(str(label), [], [])
+            col = matrix[:, j]
+            present = np.flatnonzero(~np.isnan(col))
+        columns.add_sparse(str(label), rows[present], np.asarray(col[present], dtype=float))
     annotations = dict(store.annotations)
     annotations[name] = AnnotationSet(
         id=name,
