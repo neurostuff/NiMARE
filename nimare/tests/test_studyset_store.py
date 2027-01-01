@@ -219,6 +219,20 @@ def test_with_annotation_shares_untouched_columns(store):
     assert check_invariants(added) == []
 
 
+def test_with_annotation_keeps_zeros_from_a_dense_matrix():
+    """Check that a dense zero is a value, while NaN and sparse zeros are absent."""
+    store = Studyset(selection_document()).store
+    rows = np.arange(store.n_analyses)
+    dense = np.array([[0.0], [np.nan], [2.0]])
+
+    added = edit.with_annotation(store, "custom", ["lab"], dense, rows)
+    assert added.annotations["custom"].columns.get("lab").tolist() == [0.0, None, 2.0]
+
+    sparse = sp.csc_matrix([[0.0], [1.0], [2.0]])
+    added = edit.with_annotation(store, "custom", ["lab"], sparse, rows)
+    assert added.annotations["custom"].columns.get("lab").tolist() == [None, 1.0, 2.0]
+
+
 # ------------------------------------------------------------ harmonisation
 
 
