@@ -280,7 +280,6 @@ def nullhist_to_p(test_values, histogram_weights, histogram_bins):
     null_distribution = histogram_weights / np.sum(histogram_weights, axis=0)
     null_distribution = np.cumsum(null_distribution[::-1, :], axis=0)[::-1, :]
     null_distribution /= np.max(null_distribution, axis=0)
-    null_distribution = np.squeeze(null_distribution)
 
     smallest_value = np.min(null_distribution[null_distribution != 0])
 
@@ -293,7 +292,7 @@ def nullhist_to_p(test_values, histogram_weights, histogram_bins):
     if voxelwise_null:
         p_values[idx] = null_distribution[value_bins, idx]
     else:
-        p_values[idx] = null_distribution[value_bins]
+        p_values[idx] = null_distribution[value_bins, 0]
 
     # ensure p_value in the following range:
     # smallest_value <= p_value <= 1.0

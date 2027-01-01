@@ -111,6 +111,17 @@ def test_nullhist_to_p():
     )
 
 
+def test_nullhist_to_p_single_voxel():
+    """A single voxel should retain its own histogram column."""
+    bins = np.array([0, 1, 2])
+    weights = np.array([[6], [3], [1]])
+
+    result = nullhist_to_p([1], weights, bins)
+
+    assert result.shape == (1,)
+    np.testing.assert_allclose(result, [0.4])
+
+
 def test_one_way_fastpath_matches_reference_formula():
     """one_way should match the legacy one-sample chi-square formula exactly."""
     rng = np.random.default_rng(0)
