@@ -806,6 +806,7 @@ def test_masker_transformer_inverse_transform_accepts_sparse(small_masker, atlas
     expected = transformer.inverse_transform(dense_out)
     actual = transformer.inverse_transform(sparse.csr_matrix(dense_out))
 
+    np.testing.assert_allclose(expected, atlas_features.toarray())
     np.testing.assert_allclose(actual, expected)
 
 
