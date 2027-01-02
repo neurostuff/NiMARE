@@ -827,11 +827,18 @@ def test_masker_transformer_handles_empty_rows(small_masker, atlas_features):
 
     inverted_sparse = transformer.inverse_transform(sparse.csr_matrix((0, n_regions)))
     assert inverted_sparse.shape == (0, atlas_features.shape[1])
+
     with pytest.raises(ValueError, match="Expected"):
         transformer.transform(np.empty((0, atlas_features.shape[1] + 1), dtype=float))
 
     with pytest.raises(ValueError, match="Expected"):
         transformer.inverse_transform(np.empty((0, n_regions + 1), dtype=float))
+
+    with pytest.raises(ValueError, match="2D"):
+        transformer.transform(np.empty((0, atlas_features.shape[1], 2), dtype=float))
+
+    with pytest.raises(ValueError, match="2D"):
+        transformer.inverse_transform(np.empty((0, n_regions, 2), dtype=float))
 
 
 @pytest.mark.parametrize("atlas_kind", ["labels", "maps"])

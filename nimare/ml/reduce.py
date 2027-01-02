@@ -105,9 +105,9 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
         Raises
         ------
         :obj:`ValueError`
-            If nothing was given to apply, if no source masker was given, or
-            if the columns match neither the source masker's voxels nor its
-            image grid.
+            If nothing was given to apply, if no source masker was given, if
+            ``batch_size`` is not a positive integer, or if the columns match
+            neither the source masker's voxels nor its image grid.
         """
         if self.masker is None:
             raise ValueError(
@@ -160,6 +160,11 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
         """
         check_is_fitted(self, ["masker_"])
 
+        if not sparse.issparse(X):
+            X = np.asarray(X)
+        if X.ndim != 2:
+            raise ValueError(f"Expected 2D array, got {X.ndim}D array instead.")
+
         if X.shape[0] == 0:
             if X.shape[1] != self.n_features_in_:
                 raise ValueError(f"Expected {self.n_features_in_} features, got {X.shape[1]}.")
@@ -186,7 +191,7 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
 
         Parameters
         ----------
-        X : array_like
+        X : array_like or sparse matrix
             Analysis-by-region features, as :meth:`transform` returns them.
 
         Returns
@@ -198,6 +203,8 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
         if sparse.issparse(X):
             X = X.toarray()
         X = np.atleast_2d(X)
+        if X.ndim != 2:
+            raise ValueError(f"Expected 2D array, got {X.ndim}D array instead.")
         if X.shape[0] == 0:
             expected = self._n_features_out()
             if X.shape[1] != expected:
