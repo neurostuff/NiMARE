@@ -808,6 +808,11 @@ def test_masker_transformer_inverse_transform_accepts_sparse(small_masker, atlas
 
     np.testing.assert_allclose(expected, atlas_features.toarray())
     np.testing.assert_allclose(actual, expected)
+    with pytest.raises(ValueError, match="Expected"):
+        transformer.transform(sparse.csr_matrix((1000, 10**9)))
+
+    with pytest.raises(ValueError, match="Expected"):
+        transformer.inverse_transform(sparse.csr_matrix((1000, 10**9)))
 
 
 def test_masker_transformer_handles_empty_rows(small_masker, atlas_features):

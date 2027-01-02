@@ -164,10 +164,10 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
             X = np.asarray(X)
         if X.ndim != 2:
             raise ValueError(f"Expected 2D array, got {X.ndim}D array instead.")
+        if X.shape[1] != self.n_features_in_:
+            raise ValueError(f"Expected {self.n_features_in_} features, got {X.shape[1]}.")
 
         if X.shape[0] == 0:
-            if X.shape[1] != self.n_features_in_:
-                raise ValueError(f"Expected {self.n_features_in_} features, got {X.shape[1]}.")
             return np.empty((0, self._n_features_out()), dtype=float)
 
         batches = []
@@ -201,17 +201,19 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
             Analysis-by-voxel features, in the space the transformer reads.
         """
         check_is_fitted(self, ["masker_"])
-        if sparse.issparse(X):
-            X = X.toarray()
-        X = np.asarray(X)
+        if not sparse.issparse(X):
+            X = np.asarray(X)
         if X.ndim not in (1, 2):
             raise ValueError(f"Expected 1D or 2D array, got {X.ndim}D array instead.")
-        X = np.atleast_2d(X)
-        if X.shape[0] == 0:
-            expected = self._n_features_out()
-            if X.shape[1] != expected:
-                raise ValueError(f"Expected {expected} features, got {X.shape[1]}.")
+        n_features = X.shape[0] if X.ndim == 1 else X.shape[1]
+        expected = self._n_features_out()
+        if n_features != expected:
+            raise ValueError(f"Expected {expected} features, got {n_features}.")
+        if X.ndim == 2 and X.shape[0] == 0:
             return np.empty((0, self.n_features_in_), dtype=float)
+        if sparse.issparse(X):
+            X = X.toarray()
+        X = np.atleast_2d(X)
         images = self.masker_.inverse_transform(X)
         volume = np.asarray(images.dataobj)
         if volume.ndim == 3:
