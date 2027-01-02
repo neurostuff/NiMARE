@@ -841,6 +841,22 @@ def test_masker_transformer_handles_empty_rows(small_masker, atlas_features):
         transformer.inverse_transform(np.empty((0, n_regions, 2), dtype=float))
 
 
+def test_masker_transformer_inverse_transform_accepts_1d_and_rejects_0d(
+    small_masker, atlas_features
+):
+    """inverse_transform promotes 1D input to a single row and rejects 0D input."""
+    transformer = MaskerTransformer(masker=NiftiMasker(), source_masker=small_masker).fit(
+        atlas_features
+    )
+    dense_out = transformer.transform(atlas_features)
+    np.testing.assert_allclose(
+        transformer.inverse_transform(dense_out[0]),
+        atlas_features.toarray()[:1],
+    )
+    with pytest.raises(ValueError, match="1D or 2D"):
+        transformer.inverse_transform(np.array(1.0))
+
+
 @pytest.mark.parametrize("atlas_kind", ["labels", "maps"])
 def test_masker_transformer_names_match_the_columns_it_returns(
     small_masker, atlas_features, atlas_kind

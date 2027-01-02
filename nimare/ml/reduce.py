@@ -193,6 +193,7 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
         ----------
         X : array_like or sparse matrix
             Analysis-by-region features, as :meth:`transform` returns them.
+            A 1D array is treated as a single sample.
 
         Returns
         -------
@@ -202,9 +203,10 @@ class MaskerTransformer(TransformerMixin, BaseEstimator):
         check_is_fitted(self, ["masker_"])
         if sparse.issparse(X):
             X = X.toarray()
+        X = np.asarray(X)
+        if X.ndim not in (1, 2):
+            raise ValueError(f"Expected 1D or 2D array, got {X.ndim}D array instead.")
         X = np.atleast_2d(X)
-        if X.ndim != 2:
-            raise ValueError(f"Expected 2D array, got {X.ndim}D array instead.")
         if X.shape[0] == 0:
             expected = self._n_features_out()
             if X.shape[1] != expected:
